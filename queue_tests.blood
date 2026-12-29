@@ -1,0 +1,99 @@
+namespace downloader.queue
+
+priv fn link(id: str) -> downloader.links.Link {
+    downloader.links.Link { kind: .Playlist, url: "https://www.youtube.com/playlist?list=$id" }
+}
+
+priv fn two_jobs() -> Queue {
+    let q = Queue {}
+    q.add(link("A"), downloader.options.Options {}, "Lista A")
+    q.add(link("B"), downloader.options.Options {}, "Lista B")
+    q
+}
+
+test "jobs run one at a time, in order" {
+    let q = two_jobs()
+    assert q.start_next() == .Some(1)
+    assert q.start_next() == .None
+    q.finish(1, true)
+    assert q.jobs[0].phase == .Done
+    assert q.start_next() == .Some(2)
+    q.finish(2, true)
+    assert q.start_next() == .None
+}
+
+test "progress covers the whole list" {
+    let q = two_jobs()
+    let _ = q.start_next()
+    q.apply(1, .Started { index: 3, count: 4, title: "Terceiro" })
+    q.apply(1, .Progress { done: 50, total: 100, speed: 10 })
+    assert q.jobs[0].current == "Terceiro"
+    assert q.jobs[0].percent() == 62
+    q.apply(1, .Converting)
+    assert q.jobs[0].phase == .Converting
+    assert q.jobs[0].percent() == 75
+    q.apply(1, .Started { index: 4, count: 4, title: "Quarto" })
+    assert q.jobs[0].phase == .Running
+    assert q.jobs[0].percent() == 75
+}
+
+test "one bad video doesn't fail the others" {
+    let q = two_jobs()
+    let _ = q.start_next()
+    q.apply(1, .Failed { message: "[youtube] x: Private video" })
+    q.apply(1, .Finished { path: r"C:\a.mp4" })
+    q.finish(1, false)
+    assert q.jobs[0].phase == .Partial
+    assert q.jobs[0].saved == 1
+    assert q.jobs[0].failures.len() == 1
+    let _ = q.start_next()
+    q.finish(2, false)
+    assert q.jobs[1].phase == .Failed
+}
+
+test "a sign-in wall is remembered as the reason" {
+    let q = two_jobs()
+    let _ = q.start_next()
+    q.apply(1, .Failed { message: "[youtube] x: Sign in to confirm you're not a bot" })
+    q.finish(1, false)
+    assert q.jobs[0].problem == .Some(.NeedsLogin)
+}
+
+test "cancel stops a job for good, retry queues it again" {
+    let q = two_jobs()
+    let _ = q.start_next()
+    assert q.cancel(1)
+    q.finish(1, false)
+    assert q.jobs[0].phase == .Cancelled
+    assert !q.cancel(1)
+    assert q.retry(1)
+    assert q.jobs[0].phase == .Waiting
+    assert q.jobs[0].failures.len() == 0
+    assert !q.retry(1)
+    assert q.cancel(2)
+    assert q.start_next() == .Some(1)
+}
+
+test "clearing keeps what is still to do" {
+    let q = two_jobs()
+    let _ = q.start_next()
+    q.finish(1, true)
+    q.clear_finished()
+    assert q.jobs.len() == 1
+    assert q.jobs[0].id == 2
+    q.add(link("C"), downloader.options.Options {}, "Lista C")
+    assert q.jobs[1].id == 3
+}
+
+test "a job added by address takes the name once it is known, and keeps one it already had" {
+    let q = Queue {}
+    q.add(link("A"), downloader.options.Options {}, link("A").url)
+    q.add(link("B"), downloader.options.Options {}, "Lista B")
+    let _ = q.start_next()
+    q.apply(1, .Named { title: "Lista A" })
+    assert q.jobs[0].title == "Lista A"
+    q.finish(1, true)
+    let _ = q.start_next()
+    q.apply(2, .Named { title: "Outra" })
+    assert q.jobs[1].title == "Lista B"
+}

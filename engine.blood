@@ -1,0 +1,95 @@
+/// Runs yt-dlp and ffmpeg as child processes and reads them without blocking.
+namespace downloader.engine
+
+/// One running program and the output it hasn't finished a line of yet.
+pub linear struct Running {
+    /// The queue job it works for; 0 when it isn't a download.
+    job: u64
+    child: std.sys.IoChild
+    text: std.bytes.Bytes
+}
+
+@derive(Copy) pub enum Step { Open, Ended }
+
+pub fn start(program: str, args: Vec<str>, job: u64) -> Running needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(program)
+    for a in args { std.sys.arg(mut cmd, a) }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
+        stdin: .Null, stdout: .Capture, stderr: .MergeStdout, own_group: true, reset_sigpipe: false, detached: false
+    })?
+    Running { job, child: move child, text: std.bytes.Bytes.new() }
+}
+
+/// Reads everything printed so far. `Ended` means the program closed its output.
+pub fn Running.read(mut r: Running) -> Step {
+    loop {
+        let got = r.child.read_stdout_within(mut r.text, 0) catch {
+            std.sys.IoError { kind: .TimedOut, .. } => return .Open
+            std.sys.IoError { .. } => return .Ended
+        }
+        if got == 0 { return .Ended }
+    }
+}
+
+/// Takes the complete lines read so far, leaving an unfinished one for later.
+pub fn Running.take_lines(mut r: Running) -> Vec<str> {
+    let lines: Vec<str> = []
+    let from: u64 = 0
+    while from < r.text.len() {
+        let end = std.bytes.find_byte(r.text, from, r.text.len(), '\n')
+        if end == r.text.len() { break }
+        lines.push(std.text.from_utf8_lossy(r.text.view_range(from, end)))
+        from = end + 1
+    }
+    r.text.consume(from)
+    lines
+}
+
+/// Waits for the program and says whether it exited with status zero.
+pub fn Running.finish(move r: Running) -> bool needs { std.sys.Process } {
+    let Running { child, .. } = move r
+    let exit = std.sys.IoChild.close_exit(move child) catch { std.sys.IoError { .. } => return false }
+    exit == .Code { code: 0 }
+}
+
+/// Stops the program and everything it started.
+pub fn Running.stop(move r: Running) needs { std.sys.Process } {
+    let Running { child, .. } = move r
+    std.sys.IoChild.abort(move child)
+}
+
+/// `name` from the `tools` folder beside this program or the current one, or else from `PATH`.
+pub fn tool(name: str) -> str needs { std.sys.Fs, std.sys.Process } {
+    // `std.path` only splits on `/`.
+    let own = (std.sys.Process.self_path() catch { _ => "" }).replace("\\", "/")
+    let beside = std.path.parent(own) catch { NotFound { .. } => "." }
+    for folder in [beside, "."] {
+        let path = std.path.join(std.path.join(folder, "tools"), "$name.exe")
+        if (std.sys.Fs.exists(path) ?? false) { return path }
+    }
+    name.clone()
+}
+
+priv const PICK_FOLDER: str = "[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;$$o=New-Object Windows.Forms.Form -Property @{TopMost=$$true};$$d=New-Object Windows.Forms.FolderBrowserDialog;if($$d.ShowDialog($$o) -eq 'OK'){'@@folder '+$$d.SelectedPath}"
+
+/// Opens the Windows folder picker. It prints `@@folder PATH`, or nothing when the person cancels.
+pub fn pick_folder() -> Running needs { std.sys.Process } fails { std.sys.IoError } {
+    start("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-Command", PICK_FOLDER], 0)?
+}
+
+/// Shows a file in Explorer. Windows file names can't hold a quote, so one is refused.
+pub fn reveal(path: str) needs { std.sys.Process } {
+    if path.is_empty() || path.contains("\"") { return }
+    let cmd = std.sys.command("explorer.exe")
+    cmd.raw_win_args = .Some("/select,\"$path\"")
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
+        stdin: .Null, stdout: .Null, stderr: .Null, own_group: false, reset_sigpipe: false, detached: true
+    }) catch { std.sys.IoError { .. } => return }
+    match move std.sys.IoChild.detach(move child) {
+        .Ok(_) => {}
+        .Err(e) => {
+            let std.sys.IoDetachError { child: kept, .. } = move e
+            std.sys.IoChild.abort(move kept)
+        }
+    }
+}

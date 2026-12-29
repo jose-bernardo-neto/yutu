@@ -1,0 +1,49 @@
+namespace downloader.links
+
+priv fn url_of(text: str) -> str {
+    if parse(text) is .Some(link) { link.url.clone() } else { "refused" }
+}
+
+test "video links become one canonical address" {
+    let want = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    assert url_of("https://www.youtube.com/watch?v=dQw4w9WgXcQ") == want
+    assert url_of("  youtube.com/watch?app=desktop&v=dQw4w9WgXcQ&t=10s ") == want
+    assert url_of("https://youtu.be/dQw4w9WgXcQ?si=abc") == want
+    assert url_of("https://m.youtube.com/shorts/dQw4w9WgXcQ") == want
+    assert url_of("HTTPS://WWW.YouTube.com/live/dQw4w9WgXcQ") == want
+}
+
+test "a list wins over the video it was opened from" {
+    let want = "https://www.youtube.com/playlist?list=PLzH6n4zXuckpfMu_4Ff8E7Z1behQks5ba"
+    assert url_of("https://www.youtube.com/playlist?list=PLzH6n4zXuckpfMu_4Ff8E7Z1behQks5ba") == want
+    assert url_of("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLzH6n4zXuckpfMu_4Ff8E7Z1behQks5ba") == want
+}
+
+test "an endless mix downloads only its video" {
+    assert url_of("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ") == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+}
+
+test "channels open their videos tab" {
+    assert url_of("https://www.youtube.com/@Computerphile") == "https://www.youtube.com/@Computerphile/videos"
+    assert url_of("https://www.youtube.com/@Computerphile/featured") == "https://www.youtube.com/@Computerphile/videos"
+    assert url_of("youtube.com/channel/UC9-y-6csu5WGm29I7JiwpnA") == "https://www.youtube.com/channel/UC9-y-6csu5WGm29I7JiwpnA/videos"
+    assert url_of("youtube.com/c/Nome") == "https://www.youtube.com/c/Nome/videos"
+}
+
+test "anything else is refused" {
+    for text in ["", "  ", "--exec calc", "https://example.com/watch?v=dQw4w9WgXcQ",
+        "https://youtube.com.evil.net/watch?v=dQw4w9WgXcQ", "https://evil@youtube.com/watch?v=dQw4w9WgXcQ",
+        "https://www.youtube.com/", "https://www.youtube.com/watch?v=short", "https://www.youtube.com/@a b",
+        "file:///C:/x", "https://youtu.be/dQw4w9WgXcQextra"] {
+        assert url_of(text) == "refused"
+    }
+}
+
+test "bulk text keeps order, drops repeats and reports bad lines" {
+    let bulk = parse_many("youtu.be/dQw4w9WgXcQ\r\n\nnope\nhttps://youtu.be/dQw4w9WgXcQ\nyoutube.com/@Nome\n")
+    assert bulk.links.len() == 2
+    assert bulk.links[0].kind == .Video
+    assert bulk.links[1].kind == .Channel
+    assert bulk.refused.len() == 1
+    assert bulk.refused[0] == "nope"
+}

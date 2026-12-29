@@ -1,0 +1,15 @@
+.blood/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+/playlist_downloader
+tools/*.exe
+build/
+
+# Reference screenshots by other designers: kept on this computer only.
+docs/Modern Dark Mode Dashboard UI*
+docs/Pomodoro app by*

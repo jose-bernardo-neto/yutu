@@ -1,0 +1,109 @@
+/// Everything the app says, in Portuguese and English.
+namespace downloader.strings
+
+@derive(Copy, Eq, Show, std.Json) pub enum Lang { Pt, En }
+
+pub struct Words {
+    title: str
+    pages: [str; 4]
+    link: str, link_empty: str, from_empty: str, to_empty: str, looking: str, bad_link: str, videos: str
+    kind: str, modes: [str; 2]
+    quality: str, format: str, bitrate: str
+    folder: str, choose: str, bad_folder: str
+    range: str, to: str, range_hint: str, bad_range: str
+    pattern: str, pattern_hint: str
+    captions: str, caption_lang: str, tag: str, skip: str, list_folder: str
+    download: str, added: str
+    empty_title: str, empty_detail: str, clear: str
+    cancel: str, retry: str, show: str
+    waiting: str, running: str, converting: str, done: str, partial: str, failed: str, cancelled: str
+    bulk: str, bulk_hint: str, add_all: str, valid: str, refused: str
+    dark: str, language: str, saved_note: str
+    needs_login: str, private_video: str, unavailable: str, offline: str, other: str, no_tool: str
+}
+
+pub fn words(lang: Lang) -> Words {
+    match lang { .Pt => pt(), .En => en() }
+}
+
+pub fn Words.problem(w: Words, p: downloader.report.Problem) -> str {
+    match p {
+        .NeedsLogin => w.needs_login.clone()
+        .Private => w.private_video.clone()
+        .Unavailable => w.unavailable.clone()
+        .Offline => w.offline.clone()
+        .Other => w.other.clone()
+    }
+}
+
+pub fn Words.phase(w: Words, p: downloader.queue.Phase) -> str {
+    match p {
+        .Waiting => w.waiting.clone()
+        .Running => w.running.clone()
+        .Converting => w.converting.clone()
+        .Done => w.done.clone()
+        .Partial => w.partial.clone()
+        .Failed => w.failed.clone()
+        .Cancelled => w.cancelled.clone()
+    }
+}
+
+priv fn pt() -> Words {
+    Words {
+        title: "Baixador de playlists"
+        pages: ["Baixar", "Fila", "Em massa", "Configurações"]
+        link: "Link do vídeo, playlist ou canal", link_empty: "Cole o link aqui", from_empty: "início", to_empty: "fim", looking: "Buscando informações…"
+        bad_link: "Isso não parece um link do YouTube.", videos: "vídeos"
+        kind: "Baixar como", modes: ["Vídeo", "Só áudio"]
+        quality: "Qualidade máxima", format: "Formato", bitrate: "Qualidade do áudio (kbps)"
+        folder: "Salvar em", choose: "Escolher…", bad_folder: "Escolha uma pasta completa, como C:\\Vídeos."
+        range: "Do vídeo", to: "ao", range_hint: "Deixe o segundo campo vazio para ir até o fim."
+        bad_range: "O intervalo precisa ser de números, do menor para o maior."
+        pattern: "Nome do arquivo"
+        pattern_hint: r"Use $title, $index, $channel, $artist, $songtitle, $playlist, $genre ou $videoid."
+        captions: "Baixar legendas", caption_lang: "Idioma das legendas", tag: "Gravar título, artista e álbum no arquivo"
+        skip: "Pular o que já foi baixado", list_folder: "Criar uma pasta para cada playlist"
+        download: "Baixar", added: "Adicionado à fila."
+        empty_title: "Nada na fila", empty_detail: "Cole um link na aba Baixar para começar.", clear: "Limpar concluídos"
+        cancel: "Cancelar", retry: "Tentar de novo", show: "Abrir pasta"
+        waiting: "Na fila", running: "Baixando", converting: "Convertendo", done: "Concluído"
+        partial: "Concluído com falhas", failed: "Falhou", cancelled: "Cancelado"
+        bulk: "Cole vários links", bulk_hint: "Separe por espaço ou por linha. Eles usam as opções da aba Baixar."
+        add_all: "Adicionar todos à fila", valid: "Links reconhecidos", refused: "Links não reconhecidos"
+        dark: "Tema escuro", language: "Idioma", saved_note: "As opções são salvas automaticamente."
+        needs_login: "O YouTube pediu login para confirmar que você não é um robô. Tente mais tarde ou em outra rede."
+        private_video: "Este vídeo é privado ou só para membros.", unavailable: "Este vídeo não está disponível."
+        offline: "Não foi possível conectar. Verifique sua internet.", other: "Não foi possível baixar."
+        no_tool: "Não encontrei o yt-dlp. Ele deve ficar na pasta tools, ao lado do programa."
+    }
+}
+
+priv fn en() -> Words {
+    Words {
+        title: "Playlist Downloader"
+        pages: ["Download", "Queue", "Bulk", "Settings"]
+        link: "Video, playlist or channel link", link_empty: "Paste the link here", from_empty: "start", to_empty: "end", looking: "Looking it up…"
+        bad_link: "That doesn't look like a YouTube link.", videos: "videos"
+        kind: "Download as", modes: ["Video", "Audio only"]
+        quality: "Best quality", format: "Format", bitrate: "Audio quality (kbps)"
+        folder: "Save to", choose: "Choose…", bad_folder: "Choose a full folder path, such as C:\\Videos."
+        range: "From video", to: "to", range_hint: "Leave the second box empty to go to the end."
+        bad_range: "The range needs numbers, smallest first."
+        pattern: "File name"
+        pattern_hint: r"Use $title, $index, $channel, $artist, $songtitle, $playlist, $genre or $videoid."
+        captions: "Download captions", caption_lang: "Caption language", tag: "Write title, artist and album into the file"
+        skip: "Skip what's already downloaded", list_folder: "Make a folder for each playlist"
+        download: "Download", added: "Added to the queue."
+        empty_title: "Nothing in the queue", empty_detail: "Paste a link in the Download tab to start.", clear: "Clear finished"
+        cancel: "Cancel", retry: "Try again", show: "Open folder"
+        waiting: "Waiting", running: "Downloading", converting: "Converting", done: "Done"
+        partial: "Done with failures", failed: "Failed", cancelled: "Cancelled"
+        bulk: "Paste several links", bulk_hint: "Separate them with spaces or lines. They use the options in the Download tab."
+        add_all: "Add all to the queue", valid: "Links recognized", refused: "Links not recognized"
+        dark: "Dark theme", language: "Language", saved_note: "Options are saved automatically."
+        needs_login: "YouTube asked for a sign-in to confirm you're not a bot. Try later or on another network."
+        private_video: "This video is private or for members only.", unavailable: "This video isn't available."
+        offline: "Couldn't connect. Check your internet.", other: "Couldn't download."
+        no_tool: "Couldn't find yt-dlp. It belongs in the tools folder beside the program."
+    }
+}

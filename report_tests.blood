@@ -1,0 +1,41 @@
+namespace downloader.report
+
+test "progress lines carry bytes and speed" {
+    assert parse_line("@@P|1048576|4194304|NA|524288.75") == .Progress { done: 1048576, total: 4194304, speed: 524288 }
+    assert parse_line("@@P|10|NA|99.5|NA") == .Progress { done: 10, total: 99, speed: 0 }
+    assert parse_line("@@P|NA|NA|NA|NA") == .Progress { done: 0, total: 0, speed: 0 }
+}
+
+test "a title may hold any text" {
+    assert parse_line("@@S|3|11|A | B: 100% ação 🎵") == .Started { index: 3, count: 11, title: "A | B: 100% ação 🎵" }
+    assert parse_line("@@S|NA|NA|Só um") == .Started { index: 1, count: 1, title: "Só um" }
+}
+
+test "finished, converting and failed lines" {
+    assert parse_line(r"@@D|C:\Vídeos\a.mp4") == .Finished { path: r"C:\Vídeos\a.mp4" }
+    assert parse_line("@@C|FFmpegExtractAudio") == .Converting
+    assert parse_line("ERROR: [youtube] abc: Private video. Sign in if you've been granted access") == .Failed { message: "[youtube] abc: Private video. Sign in if you've been granted access" }
+    assert parse_line("") == .Nothing
+    assert parse_line("@@P|broken") == .Nothing
+    assert parse_line("[download] something") == .Nothing
+}
+
+test "failures are explained" {
+    assert problem_of("[youtube] x: Sign in to confirm you’re not a bot. Use --cookies") == .NeedsLogin
+    assert problem_of("[youtube] x: Private video. Sign in if") == .Private
+    assert problem_of("[youtube] x: Video unavailable. This video has been removed") == .Unavailable
+    assert problem_of("Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed>") == .Offline
+    assert problem_of("whatever") == .Other
+}
+
+test "a probe answer is read line by line" {
+    let found = parse_probe("@@count 11\n@@by Computerphile\n@@title Data | Analysis\n@@id NxYEzbbpk-4\r\n")
+    assert found == .Some(Listing { title: "Data | Analysis", channel: "Computerphile", count: 11, first_id: "NxYEzbbpk-4" })
+    assert parse_probe("@@count NA\n@@by NA\n@@title Um vídeo\n@@id abc\n") == .Some(Listing { title: "Um vídeo", channel: "", count: 0, first_id: "abc" })
+    assert parse_probe("ERROR: nope\n") == .None
+}
+
+test "the name of the whole download is read" {
+    assert parse_line("@@N|Aulas | parte 1 🎵") == .Named { title: "Aulas | parte 1 🎵" }
+    assert parse_line("@@N|NA") == .Nothing
+}

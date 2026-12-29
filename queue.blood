@@ -1,0 +1,118 @@
+/// The download queue: what waits, what runs and how each one ended.
+namespace downloader.queue
+
+@derive(Copy, Eq, Show) pub enum Phase { Waiting, Running, Converting, Done, Partial, Failed, Cancelled }
+
+pub struct Job {
+    id: u64
+    link: downloader.links.Link
+    options: downloader.options.Options
+    title: str
+    phase: Phase = .Waiting
+    /// Position of the current video, from 1, and how many the list has.
+    index: u64 = 0
+    count: u64 = 0
+    current: str = ""
+    done: u64 = 0
+    total: u64 = 0
+    speed: u64 = 0
+    saved: u64 = 0
+    last_path: str = ""
+    failures: Vec<str> = []
+    problem: Option<downloader.report.Problem> = .None
+}
+
+pub struct Queue { jobs: Vec<Job> = [], last_id: u64 = 0 }
+
+pub fn Phase.is_active(p: Phase) -> bool { p is .Running | .Converting }
+pub fn Phase.is_over(p: Phase) -> bool { p is .Done | .Partial | .Failed | .Cancelled }
+
+/// How much of the whole job is done, from 0 to 100.
+pub fn Job.percent(j: Job) -> u64 {
+    if j.phase == .Done { return 100 }
+    if j.count == 0 || j.index == 0 { return 0 }
+    let here = if j.phase == .Converting { 100 } else if j.total == 0 { 0 } else { std.num.min(j.done * 100 / j.total, 100) }
+    std.num.min(((j.index - 1) * 100 + here) / j.count, 100)
+}
+
+pub fn Queue.add(mut q: Queue, link: downloader.links.Link, options: downloader.options.Options, title: str) {
+    q.last_id += 1
+    q.jobs.push(Job { id: q.last_id, link: link.clone(), options: options.clone(), title: title.clone() })
+}
+
+/// Starts the oldest waiting job, unless one is running already.
+pub fn Queue.start_next(mut q: Queue) -> Option<u64> {
+    for j in q.jobs { if j.phase.is_active() { return .None } }
+    for j in mut q.jobs {
+        if j.phase == .Waiting { j.phase = .Running; return .Some(j.id) }
+    }
+    .None
+}
+
+/// Applies one line of yt-dlp's output to job `id`.
+pub fn Queue.apply(mut q: Queue, id: u64, line: downloader.report.Line) {
+    let .Some(at) = q.position(id) else { return }
+    if !q.jobs[at].phase.is_active() { return }
+    match line {
+        .Nothing => {}
+        .Named { title } => if q.jobs[at].title == q.jobs[at].link.url { q.jobs[at].title = title.clone() }
+        .Started { index, count, title } => {
+            q.jobs[at].phase = .Running
+            q.jobs[at].index = index
+            q.jobs[at].count = count
+            q.jobs[at].current = title.clone()
+            q.jobs[at].done = 0
+            q.jobs[at].total = 0
+            q.jobs[at].speed = 0
+        }
+        .Progress { done, total, speed } => {
+            q.jobs[at].phase = .Running
+            q.jobs[at].done = done
+            q.jobs[at].total = total
+            q.jobs[at].speed = speed
+        }
+        .Converting => { q.jobs[at].phase = .Converting; q.jobs[at].speed = 0 }
+        .Finished { path } => { q.jobs[at].saved += 1; q.jobs[at].last_path = path.clone() }
+        .Failed { message } => {
+            if q.jobs[at].problem is .None { q.jobs[at].problem = .Some(downloader.report.problem_of(message)) }
+            q.jobs[at].failures.push(message.clone())
+        }
+    }
+}
+
+/// Records that the process of job `id` ended. A cancelled job stays cancelled.
+pub fn Queue.finish(mut q: Queue, id: u64, ok: bool) {
+    let .Some(at) = q.position(id) else { return }
+    if !q.jobs[at].phase.is_active() { return }
+    q.jobs[at].speed = 0
+    q.jobs[at].phase = if ok && q.jobs[at].failures.is_empty() { .Done } else if q.jobs[at].saved > 0 { .Partial } else { .Failed }
+}
+
+/// Cancels a waiting or running job. The caller stops its process.
+pub fn Queue.cancel(mut q: Queue, id: u64) -> bool {
+    let .Some(at) = q.position(id) else { return false }
+    if q.jobs[at].phase.is_over() { return false }
+    q.jobs[at].phase = .Cancelled
+    q.jobs[at].speed = 0
+    true
+}
+
+/// Queues a job that ended without everything it was asked for.
+pub fn Queue.retry(mut q: Queue, id: u64) -> bool {
+    let .Some(at) = q.position(id) else { return false }
+    if !(q.jobs[at].phase is .Partial | .Failed | .Cancelled) { return false }
+    let old = q.jobs[at].clone()
+    q.jobs[at] = Job { id, link: old.link.clone(), options: old.options.clone(), title: old.title.clone() }
+    true
+}
+
+pub fn Queue.clear_finished(mut q: Queue) {
+    let keep: Vec<Job> = []
+    for j in q.jobs { if !j.phase.is_over() { keep.push(j.clone()) } }
+    q.jobs = move keep
+}
+
+pub fn Queue.position(q: Queue, id: u64) -> Option<u64> {
+    for i in 0..q.jobs.len() { if q.jobs[i].id == id { return .Some(i) } }
+    .None
+}

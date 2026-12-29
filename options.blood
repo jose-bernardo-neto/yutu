@@ -1,0 +1,111 @@
+/// What to download and how, and the yt-dlp arguments that say so.
+namespace downloader.options
+
+@derive(Copy, Eq, Show, std.Json) pub enum Mode { Video, Audio }
+@derive(Copy, Eq, Show, std.Json) pub enum VideoFormat { Mp4, Mkv }
+@derive(Copy, Eq, Show, std.Json) pub enum AudioFormat { Mp3, M4a, Opus, Flac, Wav }
+
+pub fn VideoFormat.ext(f: VideoFormat) -> str {
+    match f { .Mp4 => "mp4", .Mkv => "mkv" }
+}
+
+pub fn AudioFormat.ext(f: AudioFormat) -> str {
+    match f { .Mp3 => "mp3", .M4a => "m4a", .Opus => "opus", .Flac => "flac", .Wav => "wav" }
+}
+
+@derive(Eq, Show, std.Json) pub struct Options {
+    mode: Mode = .Video
+    /// Tallest picture to accept, in lines.
+    height: u64 = 1080
+    video: VideoFormat = .Mp4
+    audio: AudioFormat = .Mp3
+    /// Kilobits per second for converted audio.
+    bitrate: u64 = 192
+    /// First item of a list, from 1.
+    first: u64 = 1
+    /// Last item of a list; 0 means until the end.
+    last: u64 = 0
+    captions: bool = false
+    caption_lang: str = "pt"
+    tag: bool = true
+    pattern: str = r"$title"
+    skip_existing: bool = true
+    list_folder: bool = true
+    folder: str = ""
+}
+
+priv const NAME: str = "%(title).150B"
+
+/// Arguments every yt-dlp run starts with.
+priv fn base_args() -> Vec<str> {
+    ["--ignore-config", "--encoding", "utf-8", "--color", "never", "--no-warnings", "--js-runtimes", "node"]
+}
+
+/// Asks what an address holds without downloading it.
+pub fn probe_args(link: downloader.links.Link) -> Vec<str> {
+    let args = base_args()
+    if link.kind == .Video {
+        add(mut args, ["--no-playlist", "--skip-download", "--print", "@@count 1"])
+        add(mut args, ["--print", "@@by %(channel,uploader)s", "--print", "@@title %(title)s", "--print", "@@id %(id)s"])
+    } else {
+        add(mut args, ["--flat-playlist", "-I", "1:1", "--print", "@@count %(playlist_count)s"])
+        add(mut args, ["--print", "@@by %(playlist_channel,playlist_uploader,channel)s"])
+        add(mut args, ["--print", "@@title %(playlist_title,playlist)s", "--print", "@@id %(id)s"])
+    }
+    add(mut args, ["--", link.url.clone()])
+    args
+}
+
+/// Downloads an address, reporting in the lines [[downloader.report.parse_line]] reads.
+pub fn download_args(link: downloader.links.Link, o: Options) -> Vec<str> {
+    let args = base_args()
+    let is_list = link.kind != .Video
+    add(mut args, ["--ignore-errors", "--newline", "--progress", "--no-simulate", "--windows-filenames"])
+    add(mut args, ["--progress-template", "download:@@P|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s"])
+    add(mut args, ["--progress-template", "postprocess:@@C|%(progress.postprocessor)s"])
+    add(mut args, ["--print", "before_dl:@@N|%(playlist_title,title)s"])
+    add(mut args, ["--print", "before_dl:@@S|%(playlist_autonumber)s|%(n_entries)s|%(title)s"])
+    add(mut args, ["--print", "after_move:@@D|%(filepath)s"])
+    if is_list {
+        if o.first > 1 || o.last > 0 {
+            let last = if o.last > 0 { "${o.last}" } else { "" }
+            add(mut args, ["-I", "${o.first}:$last"])
+        }
+    } else {
+        args.push("--no-playlist")
+    }
+    match o.mode {
+        .Video => {
+            // Not every Windows player opens AV1 or VP9 inside an MP4.
+            let ext = if o.video == .Mp4 { ",vcodec:h264,ext:mp4:m4a" } else { "" }
+            add(mut args, ["-S", "res:${o.height}$ext", "--merge-output-format", o.video.ext()])
+            if o.captions {
+                add(mut args, ["--write-subs", "--sub-langs", "${o.caption_lang}.*,${o.caption_lang}", "--convert-subs", "srt"])
+            }
+        }
+        .Audio => add(mut args, ["-f", "ba/b", "-x", "--audio-format", o.audio.ext(), "--audio-quality", "${o.bitrate}K"])
+    }
+    if o.tag { args.push("--embed-metadata") }
+    args.push(if o.skip_existing { "--no-overwrites" } else { "--force-overwrites" })
+    add(mut args, ["-P", o.folder.clone(), "-o", output_template(o.pattern, is_list && o.list_folder)])
+    add(mut args, ["--", link.url.clone()])
+    args
+}
+
+/// The yt-dlp file template for a name pattern such as `$index - $title`. The pattern names one
+/// file, so separators in it become `_`.
+pub fn output_template(pattern: str, in_list_folder: bool) -> str {
+    let name = pattern.trim().clone()
+    if name.is_empty() { name = r"$title" }
+    name = name.replace("%", "%%").replace("/", "_").replace(r"\", "_").replace(":", "_")
+    name = name.replace(r"$songtitle", "%(track,title).150B").replace(r"$title", NAME)
+    name = name.replace(r"$index", "%(playlist_index|1)s").replace(r"$artist", "%(artist,creator,uploader|)s")
+    name = name.replace(r"$channel", "%(channel,uploader|)s").replace(r"$videoid", "%(id)s")
+    name = name.replace(r"$playlist", "%(playlist_title|)s").replace(r"$genre", "%(genre|)s")
+    let folder = if in_list_folder { "%(playlist_title|)s/" } else { "" }
+    "$folder$name.%(ext)s"
+}
+
+priv fn add(mut args: Vec<str>, more: [str]) {
+    for a in more { args.push(a.clone()) }
+}

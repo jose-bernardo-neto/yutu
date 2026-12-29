@@ -1,0 +1,73 @@
+namespace downloader.options
+
+priv fn has(args: Vec<str>, flag: str) -> bool { args.contains(flag) }
+
+priv fn after(args: Vec<str>, flag: str) -> str {
+    for i in 0..args.len() {
+        if args[i] == flag && i + 1 < args.len() { return args[i + 1].clone() }
+    }
+    "missing"
+}
+
+priv fn playlist() -> downloader.links.Link {
+    downloader.links.Link { kind: .Playlist, url: "https://www.youtube.com/playlist?list=PL1" }
+}
+
+priv fn video() -> downloader.links.Link {
+    downloader.links.Link { kind: .Video, url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }
+}
+
+test "the address always comes last, after the end of options" {
+    let args = download_args(playlist(), Options {})
+    assert args[args.len() - 2] == "--"
+    assert args[args.len() - 1] == "https://www.youtube.com/playlist?list=PL1"
+    assert args[0] == "--ignore-config"
+}
+
+test "video picks the height and the container" {
+    let args = download_args(video(), Options { height: 720, video: .Mkv })
+    assert after(args, "-S") == "res:720"
+    assert after(args, "--merge-output-format") == "mkv"
+    assert has(args, "--no-playlist")
+    assert !has(args, "-x")
+    let mp4 = download_args(video(), Options { height: 1080, video: .Mp4 })
+    assert after(mp4, "-S") == "res:1080,vcodec:h264,ext:mp4:m4a"
+}
+
+test "audio extracts and converts" {
+    let args = download_args(video(), Options { mode: .Audio, audio: .Mp3, bitrate: 256 })
+    assert has(args, "-x")
+    assert after(args, "--audio-format") == "mp3"
+    assert after(args, "--audio-quality") == "256K"
+    assert !has(args, "--merge-output-format")
+}
+
+test "the range applies to lists only" {
+    assert after(download_args(playlist(), Options { first: 3, last: 9 }), "-I") == "3:9"
+    assert after(download_args(playlist(), Options { first: 3, last: 0 }), "-I") == "3:"
+    assert !has(download_args(playlist(), Options {}), "-I")
+    assert !has(download_args(video(), Options { first: 3, last: 9 }), "-I")
+}
+
+test "captions, tags and existing files follow the options" {
+    let on = download_args(video(), Options { captions: true, caption_lang: "pt", tag: true, skip_existing: true })
+    assert after(on, "--sub-langs") == "pt.*,pt"
+    assert has(on, "--embed-metadata")
+    assert has(on, "--no-overwrites")
+    let off = download_args(video(), Options { captions: false, tag: false, skip_existing: false })
+    assert !has(off, "--write-subs")
+    assert !has(off, "--embed-metadata")
+    assert has(off, "--force-overwrites")
+}
+
+test "the file name pattern becomes a template" {
+    assert output_template(r"$index - $title", false) == "%(playlist_index|1)s - %(title).150B.%(ext)s"
+    assert output_template(r"$title", true) == "%(playlist_title|)s/%(title).150B.%(ext)s"
+    assert output_template(r"100% $title", false) == "100%% %(title).150B.%(ext)s"
+    assert output_template("  ", false) == "%(title).150B.%(ext)s"
+}
+
+test "a pattern cannot leave the chosen folder" {
+    assert output_template(r"..\..\$title", false) == ".._.._%(title).150B.%(ext)s"
+    assert output_template(r"C:/x/$title", false) == "C__x_%(title).150B.%(ext)s"
+}

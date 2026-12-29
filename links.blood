@@ -1,0 +1,121 @@
+/// Turns what a person pastes into one canonical YouTube address, or refuses it.
+namespace downloader.links
+
+@derive(Copy, Eq, Show) pub enum Kind { Video, Playlist, Channel }
+
+@derive(Eq, Show) pub struct Link { kind: Kind, url: str }
+
+pub struct Bulk { links: Vec<Link>, refused: Vec<str> }
+
+const VIDEO_ID_LEN: u64 = 11
+
+/// Reads one address. Only YouTube hosts are accepted.
+pub fn parse(text: str) -> Option<Link> {
+    let trimmed = text.trim()
+    let rest = without_scheme(trimmed)
+    let slash = rest.find("/") catch { NotFound { .. } => return .None }
+    let host = lower(rest[0..slash])
+    let tail = rest[slash + 1..rest.len()]
+    if host == "youtu.be" { return video(path_of(tail)) }
+    if !is_youtube(host) { return .None }
+    let path = path_of(tail)
+    let id = param(tail, "v")
+    let list = param(tail, "list")
+    if is_id(list) && !(list.starts_with("RD") && id.len() == VIDEO_ID_LEN) {
+        return .Some(Link { kind: .Playlist, url: "https://www.youtube.com/playlist?list=$list" })
+    }
+    if path == "watch" { return video(id) }
+    let parts = path.split("/")
+    let head = parts[0].clone()
+    if head.starts_with("@") { return channel(head) }
+    if parts.len() < 2 { return .None }
+    let name = parts[1].clone()
+    match head {
+        "shorts" | "live" | "embed" => video(name)
+        "channel" | "c" | "user" => if name.is_empty() { .None } else { channel("$head/$name") }
+        _ => .None
+    }
+}
+
+/// Reads addresses separated by spaces or lines, keeping order and dropping repeats.
+pub fn parse_many(text: str) -> Bulk {
+    let bulk = Bulk { links: [], refused: [] }
+    for line in text.replace(" ", "\n").replace("\t", "\n").lines() {
+        let entry = line.trim()
+        if entry.is_empty() { continue }
+        if parse(entry) is .Some(link) {
+            if !bulk.links.contains(link) { bulk.links.push(link.clone()) }
+        } else {
+            bulk.refused.push(entry.clone())
+        }
+    }
+    bulk
+}
+
+priv fn video(id: str) -> Option<Link> {
+    if id.len() != VIDEO_ID_LEN || !is_id(id) { return .None }
+    .Some(Link { kind: .Video, url: "https://www.youtube.com/watch?v=$id" })
+}
+
+priv fn channel(path: str) -> Option<Link> {
+    for i in 0..path.len() {
+        let b = path.byte(i)
+        let plain = is_id_byte(b) || b == '.' || b == '%' || b == '@' || b == '/' || b >= 0x80
+        if !plain { return .None }
+    }
+    if path == "@" { return .None }
+    .Some(Link { kind: .Channel, url: "https://www.youtube.com/$path/videos" })
+}
+
+priv fn is_youtube(host: str) -> bool {
+    host == "youtube.com" || host == "www.youtube.com" || host == "m.youtube.com" || host == "music.youtube.com"
+}
+
+priv fn without_scheme(text: str) -> str {
+    for scheme in ["https://", "http://"] {
+        if text.len() >= scheme.len() && text.is_char_boundary(scheme.len()) && lower(text[0..scheme.len()]) == scheme {
+            return text[scheme.len()..text.len()].clone()
+        }
+    }
+    text.clone()
+}
+
+priv fn path_of(tail: str) -> str {
+    let end = tail.len()
+    for i in 0..tail.len() {
+        if tail.byte(i) == '?' || tail.byte(i) == '#' { end = i; break }
+    }
+    tail[0..end].clone()
+}
+
+priv fn param(tail: str, name: str) -> str {
+    let start = tail.find("?") catch { NotFound { .. } => return "" }
+    let query = tail[start + 1..tail.len()].clone()
+    for piece in query.split("&") {
+        let key = "$name="
+        if piece.starts_with(key) { return path_of(piece[key.len()..piece.len()].clone()) }
+    }
+    ""
+}
+
+priv fn is_id(id: str) -> bool {
+    if id.is_empty() { return false }
+    for i in 0..id.len() {
+        if !is_id_byte(id.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn is_id_byte(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_'
+}
+
+priv fn lower(text: str) -> str {
+    let out = ""
+    for c in text.chars() {
+        let code: u32 = c
+        let small = if code >= 65 && code <= 90 { code + 32 } else { code }
+        std.text.push_char(mut out, std.text.Char(small))
+    }
+    out
+}

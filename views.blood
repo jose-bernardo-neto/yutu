@@ -1,0 +1,226 @@
+/// Draws the window from the state.
+namespace downloader.views
+
+
+priv const COVER: ui.Size = ui.Size { w: 160.0, h: 90.0 }
+
+pub fn draw(s: downloader.state.State, mut v: ui.View<downloader.state.Msg>) {
+    let w = downloader.strings.words(s.lang)
+    let look = theme(s)
+    let t = palette(look)
+    let root = v.style(ui.Style { bg: .Some(t.bg), color: .Some(t.text) })
+    v.col("root", ui.Box { h: .Fill, style: root }) { mut v =>
+        v.col("top", ui.Box { pad: ui.Insets.xy(24.0, 10.0) }) { mut v =>
+            ui.kit.tabs(mut v, "tabs", tab_labels(s, w), s.page, .Underline, look) { i => .Page(i) }
+        }
+        v.scroll("page${s.page}", ui.Box { h: .Fill, pad: ui.Insets.xy(24.0, 14.0), gap: 16.0 }) { mut v =>
+            match s.page {
+                0 => download_page(s, w, mut v)
+                1 => queue_page(s, w, mut v)
+                2 => bulk_page(s, w, mut v)
+                _ => settings_page(s, w, mut v)
+            }
+        }
+    }
+}
+
+pub fn theme(s: downloader.state.State) -> ui.tokens.Theme {
+    if s.dark { .Dark } else { .Light }
+}
+
+priv fn palette(theme: ui.tokens.Theme) -> ui.Theme {
+    if theme is .Dark { ui.Theme.dark() } else { ui.Theme.light() }
+}
+
+priv fn tab_labels(s: downloader.state.State, w: downloader.strings.Words) -> Vec<str> {
+    let open: u64 = 0
+    for j in s.queue.jobs { if !j.phase.is_over() { open += 1 } }
+    let labels: Vec<str> = []
+    for i in 0..w.pages.len() {
+        labels.push(if i == 1 && open > 0 { "${w.pages[i]} ($open)" } else { w.pages[i].clone() })
+    }
+    labels
+}
+
+priv fn download_page(s: downloader.state.State, w: downloader.strings.Words, mut v: ui.View<downloader.state.Msg>) {
+    let look = theme(s)
+    labeled(s, mut v, "link", w.link, w.link_empty, s.link, .Link)
+    found(s, w, mut v)
+    v.row("kind", ui.Box { gap: 24.0, align: .Start }) { mut v =>
+        choice(look, mut v, "mode", w.kind, w.modes, if s.choices.mode == .Video { 0 } else { 1 }, 220.0) { i => .Mode(i) }
+        if s.choices.mode == .Video {
+            choice(look, mut v, "format", w.format, ["MP4", "MKV"], if s.choices.video == .Mp4 { 0 } else { 1 }, 140.0) { i => .VideoFormat(i) }
+        } else {
+            choice(look, mut v, "audio", w.format, ["MP3", "M4A", "Opus", "FLAC", "WAV"], audio_index(s.choices.audio), 320.0) { i => .AudioFormat(i) }
+        }
+    }
+    if s.choices.mode == .Video {
+        choice(look, mut v, "height", w.quality, ["480p", "720p", "1080p", "1440p", "4K"], height_index(s.choices.height), 400.0) { i => .Height(i) }
+    } else if s.choices.audio is .Mp3 | .M4a | .Opus {
+        choice(look, mut v, "bitrate", w.bitrate, ["128", "192", "256", "320"], bitrate_index(s.choices.bitrate), 320.0) { i => .Bitrate(i) }
+    }
+    v.row("folder", ui.Box { gap: 10.0, align: .End }) { mut v =>
+        v.col("path", ui.Box {}) { mut v => labeled(s, mut v, "folder", w.folder, w.folder, s.folder, .Folder) }
+        ui.kit.button(mut v, "pick", w.choose, ui.kit.ButtonStyle { kind: .Secondary, size: .Lg }, look, .PickFolder)
+    }
+    if !s.folder_ok() { note(look, mut v, "folder-bad", w.bad_folder, true) }
+    let is_list = !(s.target is .Some(link) && link.kind == .Video)
+    if is_list {
+        v.row("range", ui.Box { gap: 10.0, w: .Hug, align: .End }) { mut v =>
+            v.col("from", ui.Box { w: .Fixed(110.0) }) { mut v => labeled(s, mut v, "first", w.range, w.from_empty, s.first, .First) }
+            v.col("to", ui.Box { w: .Fixed(110.0) }) { mut v => labeled(s, mut v, "last", w.to, w.to_empty, s.last, .Last) }
+        }
+        note(look, mut v, "range-note", if s.range_ok() { w.range_hint } else { w.bad_range }, !s.range_ok())
+    }
+    v.row("go", ui.Box { gap: 14.0, align: .Center }) { mut v =>
+        ui.kit.button(mut v, "add", w.download, ui.kit.ButtonStyle { kind: .Primary, size: .Lg, disabled: !s.can_add() }, look, .Add)
+        if s.just_added { note(look, mut v, "added", w.added, false) }
+    }
+    if s.tool_missing { ui.kit.callout(mut v, "tool", .Danger, "yt-dlp", w.no_tool, look) }
+}
+
+/// What the pasted link turned out to be.
+priv fn found(s: downloader.state.State, w: downloader.strings.Words, mut v: ui.View<downloader.state.Msg>) {
+    let look = theme(s)
+    match s.lookup {
+        .Idle => {}
+        .BadLink => note(look, mut v, "bad", w.bad_link, true)
+        .Loading => note(look, mut v, "loading", w.looking, false)
+        .Failed { problem } => ui.kit.callout(mut v, "problem", .Warn, "", w.problem(problem), look)
+        .Ready { listing } => ui.kit.card_toned(mut v, "found", .Elevated, look) { mut v =>
+            v.row("info", ui.Box { gap: 16.0, align: .Center }) { mut v =>
+                if !s.cover.is_none() { v.image("cover", COVER, s.cover) }
+                v.col("words", ui.Box { gap: 6.0 }) { mut v =>
+                    v.text("title", listing.title, v.style(ui.Style { font: ui.Font.sized(17.0, ui.FACE_SEMIBOLD) }))
+                    let count = if listing.count > 1 { "${listing.count} ${w.videos}" } else { "" }
+                    let line = if listing.channel.is_empty() || count.is_empty() { "${listing.channel}$count" } else { "${listing.channel} · $count" }
+                    note(look, mut v, "by", line, false)
+                }
+            }
+        }
+    }
+}
+
+priv fn queue_page(s: downloader.state.State, w: downloader.strings.Words, mut v: ui.View<downloader.state.Msg>) {
+    let look = theme(s)
+    if s.queue.jobs.is_empty() {
+        ui.kit.empty_state(mut v, "empty", "", w.empty_title, w.empty_detail, "", look, .None)
+        return
+    }
+    for j in s.queue.jobs {
+        ui.kit.card_toned(mut v, "job${j.id}", .Elevated, look) { mut v => job_card(s, w, j, mut v) }
+    }
+    ui.kit.button(mut v, "clear", w.clear, ui.kit.ButtonStyle { kind: .Ghost }, look, .ClearFinished)
+}
+
+priv fn job_card(s: downloader.state.State, w: downloader.strings.Words, j: downloader.queue.Job, mut v: ui.View<downloader.state.Msg>) {
+    let look = theme(s)
+    v.col("body", ui.Box { gap: 8.0 }) { mut v =>
+        v.row("head", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+            v.text("title", j.title, v.style(ui.Style { font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD) }))
+            v.space()
+            ui.kit.badge(mut v, "phase", w.phase(j.phase), tone(j.phase), look)
+        }
+        if j.phase.is_active() {
+            if !j.current.is_empty() { note(look, mut v, "now", "${j.index}/${j.count} · ${j.current}", false) }
+            ui.kit.progress_bar(mut v, "bar", j.percent().to_f32() / 100.0, 560.0, look)
+            note(look, mut v, "speed", if j.speed > 0 { "${j.percent()}% · ${rate(j.speed)}" } else { "${j.percent()}%" }, false)
+        }
+        if j.problem is .Some(p) { note(look, mut v, "why", "${j.failures.len()} × ${w.problem(p)}", true) }
+        v.row("actions", ui.Box { gap: 8.0, w: .Hug }) { mut v =>
+            let plain = ui.kit.ButtonStyle { kind: .Secondary, size: .Sm }
+            if !j.phase.is_over() { ui.kit.button(mut v, "cancel", w.cancel, plain, look, .Cancel(j.id)) }
+            if j.phase is .Partial | .Failed | .Cancelled { ui.kit.button(mut v, "retry", w.retry, plain, look, .Retry(j.id)) }
+            if !j.last_path.is_empty() { ui.kit.button(mut v, "show", w.show, plain, look, .Reveal(j.id)) }
+        }
+    }
+}
+
+priv fn bulk_page(s: downloader.state.State, w: downloader.strings.Words, mut v: ui.View<downloader.state.Msg>) {
+    let look = theme(s)
+    labeled(s, mut v, "bulk", w.bulk, w.link_empty, s.bulk, .Bulk)
+    note(look, mut v, "hint", w.bulk_hint, false)
+    let links = downloader.links.parse_many(s.bulk.value)
+    for i in 0..links.links.len() { note(look, mut v, "l$i", links.links[i].url, false) }
+    if links.refused.len() > 0 { note(look, mut v, "refused", "${w.refused}: ${links.refused.len()}", true) }
+    if !s.folder_ok() { note(look, mut v, "folder-bad", w.bad_folder, true) }
+    v.row("go", ui.Box { gap: 14.0, align: .Center }) { mut v =>
+        let off = links.links.is_empty() || !s.folder_ok()
+        ui.kit.button(mut v, "all", w.add_all, ui.kit.ButtonStyle { kind: .Primary, size: .Lg, disabled: off }, look, .AddBulk)
+        note(look, mut v, "count", "${w.valid}: ${links.links.len()}", false)
+    }
+}
+
+priv fn settings_page(s: downloader.state.State, w: downloader.strings.Words, mut v: ui.View<downloader.state.Msg>) {
+    let look = theme(s)
+    choice(look, mut v, "lang", w.language, ["Português", "English"], if s.lang == .Pt { 0 } else { 1 }, 220.0) { i => .Language(i) }
+    ui.kit.switch(mut v, "dark", w.dark, s.dark, .ToggleDark, look)
+    ui.kit.divider_h(mut v, "d1", look)
+    ui.kit.switch(mut v, "skip", w.skip, s.choices.skip_existing, .Toggle(.Skip), look)
+    ui.kit.switch(mut v, "folder", w.list_folder, s.choices.list_folder, .Toggle(.ListFolder), look)
+    ui.kit.switch(mut v, "tag", w.tag, s.choices.tag, .Toggle(.Tag), look)
+    ui.kit.switch(mut v, "captions", w.captions, s.choices.captions, .Toggle(.Captions), look)
+    if s.choices.captions {
+        v.col("lang-box", ui.Box { w: .Fixed(180.0) }) { mut v => labeled(s, mut v, "caption-lang", w.caption_lang, w.caption_lang, s.caption_lang, .CaptionLang) }
+    }
+    ui.kit.divider_h(mut v, "d2", look)
+    labeled(s, mut v, "pattern", w.pattern, w.pattern, s.pattern, .Pattern)
+    note(look, mut v, "pattern-hint", w.pattern_hint, false)
+    note(look, mut v, "saved", w.saved_note, false)
+}
+
+priv fn labeled(s: downloader.state.State, mut v: ui.View<downloader.state.Msg>, key: str, label: str, empty: str, f: ui.TextField, name: downloader.state.Field) {
+    let look = theme(s)
+    v.col("$key-box", ui.Box { gap: 6.0 }) { mut v =>
+        note(look, mut v, "label", label, false)
+        // Like `ui.kit.field`, but the hint of an empty field is dimmer than typed text.
+        let t = palette(look)
+        let st = v.style(ui.Style {
+            pad: ui.Insets.xy(10.0, 6.0), radius: 6.0, focus_for: v.scope_id().child(key)
+            bg: .Some(t.bg), color: .Some(if f.value.is_empty() { t.muted } else { t.text })
+            border_w: 1.0, border: .Some(t.border)
+        })
+        v.text_field(key, empty, f, .{ style: st }) { move c => .Edit { field: name, change: move c } }
+    }
+}
+
+priv fn choice(look: ui.tokens.Theme, mut v: ui.View<downloader.state.Msg>, key: str, label: str, options: [str], at: u64, width: f32, pick: |u64| -> downloader.state.Msg) {
+    v.col("$key-box", ui.Box { gap: 6.0, w: .Hug }) { mut v =>
+        note(look, mut v, "label", label, false)
+        ui.kit.segments(mut v, key, options, at, width, look) { i => pick(i) }
+    }
+}
+
+priv fn note(look: ui.tokens.Theme, mut v: ui.View<downloader.state.Msg>, key: str, text: str, bad: bool) {
+    let t = palette(look)
+    let red = if look is .Dark { ui.Color.from_rgb(0xFF736B, 1.0) } else { ui.Color.from_rgb(0xBF1F1A, 1.0) }
+    v.text(key, text, v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_REGULAR), color: .Some(if bad { red } else { t.muted }) }))
+}
+
+priv fn tone(p: downloader.queue.Phase) -> ui.kit.BadgeTone {
+    match p {
+        .Done => .Ok
+        .Partial => .Warn
+        .Failed => .Danger
+        .Running | .Converting => .Accent
+        .Waiting | .Cancelled => .Neutral
+    }
+}
+
+priv fn rate(bytes: u64) -> str {
+    if bytes >= 1048576 { "${bytes / 1048576},${bytes % 1048576 * 10 / 1048576} MB/s" } else { "${bytes / 1024} KB/s" }
+}
+
+priv fn height_index(h: u64) -> u64 {
+    for i in 0..downloader.state.HEIGHTS.len() { if downloader.state.HEIGHTS[i] == h { return i } }
+    2
+}
+
+priv fn bitrate_index(b: u64) -> u64 {
+    for i in 0..downloader.state.BITRATES.len() { if downloader.state.BITRATES[i] == b { return i } }
+    1
+}
+
+priv fn audio_index(a: downloader.options.AudioFormat) -> u64 {
+    match a { .Mp3 => 0, .M4a => 1, .Opus => 2, .Flac => 3, .Wav => 4 }
+}

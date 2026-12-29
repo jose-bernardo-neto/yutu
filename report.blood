@@ -1,0 +1,88 @@
+/// Reads what yt-dlp prints.
+namespace downloader.report
+
+@derive(Eq, Show) pub enum Line {
+    Nothing
+    /// The name of the playlist, or of the video when it's a single one.
+    Named { title: str }
+    Started { index: u64, count: u64, title: str }
+    Progress { done: u64, total: u64, speed: u64 }
+    Converting
+    Finished { path: str }
+    Failed { message: str }
+}
+
+/// Why a download failed, when yt-dlp's message says.
+@derive(Copy, Eq, Show) pub enum Problem { NeedsLogin, Private, Unavailable, Offline, Other }
+
+@derive(Eq, Show) pub struct Listing {
+    title: str
+    channel: str
+    /// How many videos; 0 when YouTube doesn't say.
+    count: u64
+    first_id: str
+}
+
+pub fn parse_line(text: str) -> Line {
+    let line = text.trim()
+    if line.starts_with("ERROR: ") { return .Failed { message: line[7..line.len()].clone() } }
+    if line.starts_with("@@C|") { return .Converting }
+    if line.starts_with("@@D|") { return .Finished { path: line[4..line.len()].clone() } }
+    if line.starts_with("@@N|") {
+        let title = known(line[4..line.len()])
+        return if title.is_empty() { .Nothing } else { .Named { title } }
+    }
+    let parts = line.split("|")
+    if line.starts_with("@@P|") && parts.len() == 5 {
+        let exact = number(parts[2])
+        return .Progress {
+            done: number(parts[1])
+            total: if exact > 0 { exact } else { number(parts[3]) }
+            speed: number(parts[4])
+        }
+    }
+    if line.starts_with("@@S|") && parts.len() >= 4 {
+        let used = parts[0].len() + parts[1].len() + parts[2].len() + 3
+        return .Started {
+            index: std.num.max(number(parts[1]), 1)
+            count: std.num.max(number(parts[2]), 1)
+            title: line[used..line.len()].clone()
+        }
+    }
+    .Nothing
+}
+
+/// Reads the answer to [[downloader.options.probe_args]]; `.None` when it has no title.
+pub fn parse_probe(text: str) -> Option<Listing> {
+    let found = Listing { title: "", channel: "", count: 0, first_id: "" }
+    for line in text.lines() {
+        let entry = line.trim()
+        if after(entry, "@@count ") is .Some(v) { found.count = number(v) }
+        if after(entry, "@@by ") is .Some(v) { found.channel = known(v) }
+        if after(entry, "@@title ") is .Some(v) { found.title = known(v) }
+        if after(entry, "@@id ") is .Some(v) { found.first_id = known(v) }
+    }
+    if found.title.is_empty() { .None } else { .Some(move found) }
+}
+
+pub fn problem_of(message: str) -> Problem {
+    if message.contains("not a bot") || message.contains("confirm your age") { return .NeedsLogin }
+    if message.contains("Private video") || message.contains("members-only") { return .Private }
+    if message.contains("unavailable") || message.contains("not available") || message.contains("does not exist") { return .Unavailable }
+    if message.contains("getaddrinfo") || message.contains("timed out") || message.contains("Unable to connect") { return .Offline }
+    .Other
+}
+
+priv fn after(line: str, prefix: str) -> Option<str> {
+    if line.starts_with(prefix) { .Some(line[prefix.len()..line.len()].clone()) } else { .None }
+}
+
+priv fn known(value: str) -> str {
+    if value == "NA" { "" } else { value.trim().clone() }
+}
+
+/// The whole part of a decimal number, or 0 for `NA`.
+priv fn number(text: str) -> u64 {
+    let end = text.find(".") ?? text.len()
+    std.num.parse_u64(text[0..end]) ?? 0
+}

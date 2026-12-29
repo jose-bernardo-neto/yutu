@@ -1,0 +1,111 @@
+namespace downloader.state
+
+priv fn typed(mut s: State, name: Field, text: str) {
+    s.set_field(name, text)
+    s.edited(name)
+}
+
+priv fn ready() -> State {
+    let s = State.new(Saved {}, r"C:\Users\Ana\Downloads")
+    let _ = s.take_wants()
+    s
+}
+
+test "a pasted link is looked up once and can be queued" {
+    let s = ready()
+    typed(mut s, .Link, "https://youtu.be/dQw4w9WgXcQ")
+    assert s.lookup is .Loading
+    assert s.take_wants() == [Want.Probe]
+    s.edited(.Link)
+    assert s.take_wants().is_empty()
+    assert s.can_add()
+    s.probed("@@count 1\n@@by Canal\n@@title Música\n@@id dQw4w9WgXcQ\n")
+    s.update(.Add)
+    assert s.queue.jobs.len() == 1
+    assert s.queue.jobs[0].title == "Música"
+    assert s.link.value == ""
+    assert s.lookup is .Idle
+}
+
+test "a link can be queued before its title is known" {
+    let s = ready()
+    typed(mut s, .Link, "https://youtu.be/dQw4w9WgXcQ")
+    s.update(.Add)
+    assert s.queue.jobs[0].title == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+}
+
+test "bad links, folders and ranges can't be queued" {
+    let s = ready()
+    assert !s.can_add()
+    typed(mut s, .Link, "https://example.com/x")
+    assert s.lookup is .BadLink
+    assert !s.can_add()
+    typed(mut s, .Link, "https://www.youtube.com/playlist?list=PL12345678")
+    assert s.can_add()
+    typed(mut s, .First, "9")
+    typed(mut s, .Last, "3")
+    assert !s.can_add()
+    typed(mut s, .Last, "abc")
+    assert !s.can_add()
+    typed(mut s, .Last, "")
+    assert s.can_add()
+    assert s.options().first == 9 && s.options().last == 0
+    typed(mut s, .Folder, "Downloads")
+    assert !s.can_add()
+    s.update(.Add)
+    assert s.queue.jobs.is_empty()
+}
+
+test "a sign-in wall while looking up is explained" {
+    let s = ready()
+    typed(mut s, .Link, "https://youtu.be/dQw4w9WgXcQ")
+    s.probed("ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you're not a bot\n")
+    assert s.lookup == .Failed { problem: .NeedsLogin }
+}
+
+test "bulk links all go to the queue" {
+    let s = ready()
+    typed(mut s, .Bulk, "youtu.be/dQw4w9WgXcQ nope https://www.youtube.com/@Nome")
+    s.update(.AddBulk)
+    assert s.queue.jobs.len() == 2
+    assert s.bulk.value == "nope"
+    assert s.page == 1
+}
+
+test "cancelling the running job asks for its process to stop" {
+    let s = ready()
+    typed(mut s, .Link, "https://youtu.be/dQw4w9WgXcQ")
+    s.update(.Add)
+    let _ = s.queue.start_next()
+    let _ = s.take_wants()
+    s.update(.Cancel(1))
+    assert s.take_wants() == [Want.Stop]
+}
+
+test "settings survive a round trip" {
+    let s = ready()
+    s.update(.Mode(1))
+    s.update(.AudioFormat(3))
+    s.update(.ToggleDark)
+    s.update(.Language(1))
+    typed(mut s, .Folder, r"D:\Músicas")
+    let text = std.json.encode(s.saved())
+    let back = State.new(std.json.decode<Saved>(text)?, "")
+    assert back.options() == s.options()
+    assert back.dark == s.dark && back.lang == .En
+    assert back.folder.value == r"D:\Músicas"
+}
+
+test "every choice changes the option it names" {
+    let s = ready()
+    s.update(.Height(0))
+    assert s.options().height == 480
+    s.update(.VideoFormat(1))
+    assert s.options().video == .Mkv
+    s.update(.Bitrate(3))
+    assert s.options().bitrate == 320
+    s.update(.Toggle(.Skip))
+    assert !s.options().skip_existing
+    typed(mut s, .CaptionLang, "en; rm")
+    assert s.options().caption_lang == "enrm"
+}

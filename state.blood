@@ -1,0 +1,267 @@
+/// What the window shows and how each action changes it. Nothing here touches the system: work for
+/// the system goes into `wants`, which `main` carries out.
+namespace downloader.state
+
+pub const HEIGHTS: [u64; 5] = [480, 720, 1080, 1440, 2160]
+pub const BITRATES: [u64; 4] = [128, 192, 256, 320]
+priv const VIDEO_FORMATS: [downloader.options.VideoFormat; 2] = [.Mp4, .Mkv]
+priv const AUDIO_FORMATS: [downloader.options.AudioFormat; 5] = [.Mp3, .M4a, .Opus, .Flac, .Wav]
+
+@derive(Copy, Eq, Show) pub enum Field { Link, Folder, First, Last, Pattern, CaptionLang, Bulk }
+@derive(Copy, Eq, Show) pub enum Switch { Captions, Tag, Skip, ListFolder }
+
+pub enum Msg {
+    Page(u64)
+    Edit { field: Field, change: ui.FieldChange }
+    Mode(u64)
+    Height(u64)
+    VideoFormat(u64)
+    AudioFormat(u64)
+    Bitrate(u64)
+    Toggle(Switch)
+    ToggleDark
+    Language(u64)
+    PickFolder
+    Add
+    AddBulk
+    Cancel(u64)
+    Retry(u64)
+    Reveal(u64)
+    ClearFinished
+    Tick
+}
+
+/// Work for `main`: look up the link, stop the running download, pick a folder, save, show a file.
+@derive(Eq, Show) pub enum Want { Probe, Stop, PickFolder, Save, Reveal { path: str } }
+
+@derive(Eq, Show) pub enum Lookup {
+    Idle
+    BadLink
+    Loading
+    Ready { listing: downloader.report.Listing }
+    Failed { problem: downloader.report.Problem }
+}
+
+@derive(std.Json) pub struct Saved {
+    lang: downloader.strings.Lang = .Pt
+    dark: bool = true
+    options: downloader.options.Options = downloader.options.Options {}
+}
+
+pub struct State {
+    page: u64 = 0
+    lang: downloader.strings.Lang = .Pt
+    dark: bool = true
+    link: ui.TextField
+    folder: ui.TextField
+    first: ui.TextField
+    last: ui.TextField
+    pattern: ui.TextField
+    caption_lang: ui.TextField
+    bulk: ui.TextField
+    choices: downloader.options.Options
+    target: Option<downloader.links.Link> = .None
+    lookup: Lookup = .Idle
+    cover: ui.ImageId
+    queue: downloader.queue.Queue
+    just_added: bool = false
+    tool_missing: bool = false
+    /// Whether a program is running for the app, so the window wakes up to read it.
+    working: bool = false
+    wants: Vec<Want> = []
+}
+
+pub fn State.new(saved: Saved, default_folder: str) -> State {
+    let o = saved.options.clone()
+    let s = State {
+        lang: saved.lang, dark: saved.dark
+        link: ui.TextField {}, folder: ui.TextField {}, first: ui.TextField {}, last: ui.TextField {}
+        pattern: ui.TextField {}, caption_lang: ui.TextField {}, bulk: ui.TextField {}
+        choices: o.clone(), cover: ui.ImageId.none(), queue: downloader.queue.Queue {}
+    }
+    s.folder.set(if o.folder.is_empty() { default_folder } else { o.folder })
+    s.pattern.set(o.pattern)
+    s.caption_lang.set(o.caption_lang)
+    s
+}
+
+/// The options as they stand, read from the fields and switches.
+pub fn State.options(s: State) -> downloader.options.Options {
+    let o = s.choices.clone()
+    o.folder = s.folder.value.trim().clone()
+    o.pattern = s.pattern.value.clone()
+    o.caption_lang = language_code(s.caption_lang.value)
+    o.first = whole(s.first.value) ?? 1
+    o.last = whole(s.last.value) ?? 0
+    o
+}
+
+/// What to keep for next time. The range belongs to one list, so it isn't kept.
+pub fn State.saved(s: State) -> Saved {
+    let o = s.options()
+    o.first = 1
+    o.last = 0
+    Saved { lang: s.lang, dark: s.dark, options: move o }
+}
+
+pub fn State.folder_ok(s: State) -> bool {
+    let f = s.folder.value.trim()
+    (f.len() >= 3 && f.byte(1) == ':' && (f.byte(2) == '\\' || f.byte(2) == '/')) || (f.len() > 3 && f.starts_with(r"\\"))
+}
+
+pub fn State.range_ok(s: State) -> bool {
+    if s.target is .Some(link) && link.kind == .Video { return true }
+    let first = s.first.value.trim()
+    let last = s.last.value.trim()
+    if !first.is_empty() && !(whole(first) is .Some(_)) { return false }
+    if !last.is_empty() && !(whole(last) is .Some(_)) { return false }
+    let from = whole(first) ?? 1
+    let to = whole(last) ?? 0
+    to == 0 || from <= to
+}
+
+pub fn State.can_add(s: State) -> bool {
+    s.target is .Some(_) && s.folder_ok() && s.range_ok()
+}
+
+pub fn State.take_wants(mut s: State) -> Vec<Want> { std.mem.take(mut s.wants) }
+
+pub fn State.set_field(mut s: State, name: Field, text: str) {
+    match name {
+        .Link => s.link.set(text)
+        .Folder => s.folder.set(text)
+        .First => s.first.set(text)
+        .Last => s.last.set(text)
+        .Pattern => s.pattern.set(text)
+        .CaptionLang => s.caption_lang.set(text)
+        .Bulk => s.bulk.set(text)
+    }
+}
+
+/// Reacts to a field whose text may have changed.
+pub fn State.edited(mut s: State, name: Field) {
+    match name {
+        .Link => {
+            let found = downloader.links.parse(s.link.value)
+            if found is .Some(_) && found == s.target { return }
+            s.just_added = false
+            s.cover = ui.ImageId.none()
+            s.lookup = if found is .Some(_) { .Loading } else if s.link.value.trim().is_empty() { .Idle } else { .BadLink }
+            s.target = move found
+            if s.lookup is .Loading { s.wants.push(.Probe) }
+        }
+        .Folder | .Pattern | .CaptionLang => s.wants.push(.Save)
+        .First | .Last | .Bulk => {}
+    }
+}
+
+/// Takes the answer to a lookup.
+pub fn State.probed(mut s: State, output: str) {
+    if !(s.lookup is .Loading) { return }
+    if downloader.report.parse_probe(output) is .Some(listing) {
+        s.lookup = .Ready { listing: listing.clone() }
+    } else {
+        s.lookup = .Failed { problem: downloader.report.problem_of(output) }
+    }
+}
+
+pub fn State.update(mut s: State, move msg: Msg) {
+    match move msg {
+        .Page(p) => { s.page = p; s.just_added = false }
+        .Edit { field, change } => {
+            let before = s.text_of(field)
+            let _ = match field {
+                .Link => s.link.apply_change(change)
+                .Folder => s.folder.apply_change(change)
+                .First => s.first.apply_change(change)
+                .Last => s.last.apply_change(change)
+                .Pattern => s.pattern.apply_change(change)
+                .CaptionLang => s.caption_lang.apply_change(change)
+                .Bulk => s.bulk.apply_change(change)
+            }
+            if s.text_of(field) != before { s.edited(field) }
+        }
+        .Mode(i) => { s.choices.mode = if i == 0 { .Video } else { .Audio }; s.wants.push(.Save) }
+        .Height(i) => { s.choices.height = HEIGHTS[i]; s.wants.push(.Save) }
+        .VideoFormat(i) => { s.choices.video = VIDEO_FORMATS[i]; s.wants.push(.Save) }
+        .AudioFormat(i) => { s.choices.audio = AUDIO_FORMATS[i]; s.wants.push(.Save) }
+        .Bitrate(i) => { s.choices.bitrate = BITRATES[i]; s.wants.push(.Save) }
+        .Toggle(which) => {
+            match which {
+                .Captions => s.choices.captions = !s.choices.captions
+                .Tag => s.choices.tag = !s.choices.tag
+                .Skip => s.choices.skip_existing = !s.choices.skip_existing
+                .ListFolder => s.choices.list_folder = !s.choices.list_folder
+            }
+            s.wants.push(.Save)
+        }
+        .ToggleDark => { s.dark = !s.dark; s.wants.push(.Save) }
+        .Language(i) => { s.lang = if i == 0 { .Pt } else { .En }; s.wants.push(.Save) }
+        .PickFolder => s.wants.push(.PickFolder)
+        .Add => s.add()
+        .AddBulk => s.add_bulk()
+        .Cancel(id) => {
+            let running = if s.queue.position(id) is .Some(at) { s.queue.jobs[at].phase.is_active() } else { false }
+            if s.queue.cancel(id) && running { s.wants.push(.Stop) }
+        }
+        .Retry(id) => { let _ = s.queue.retry(id) }
+        .Reveal(id) => {
+            if s.queue.position(id) is .Some(at) { s.wants.push(.Reveal { path: s.queue.jobs[at].last_path.clone() }) }
+        }
+        .ClearFinished => s.queue.clear_finished()
+        .Tick => {}
+    }
+}
+
+priv fn State.add(mut s: State) {
+    if !s.can_add() { return }
+    let .Some(link) = s.target.clone() else { return }
+    let title = if s.lookup is .Ready { listing } { listing.title.clone() } else { link.url.clone() }
+    s.queue.add(link, s.options(), title)
+    s.link.set("")
+    s.first.set("")
+    s.last.set("")
+    s.edited(.Link)
+    s.just_added = true
+}
+
+priv fn State.add_bulk(mut s: State) {
+    if !s.folder_ok() { return }
+    let found = downloader.links.parse_many(s.bulk.value)
+    if found.links.is_empty() { return }
+    let o = s.options()
+    o.first = 1
+    o.last = 0
+    for link in found.links { s.queue.add(link, o, link.url) }
+    s.bulk.set(std.text.join(found.refused, " "))
+    s.page = 1
+}
+
+priv fn State.text_of(s: State, name: Field) -> str {
+    match name {
+        .Link => s.link.value.clone()
+        .Folder => s.folder.value.clone()
+        .First => s.first.value.clone()
+        .Last => s.last.value.clone()
+        .Pattern => s.pattern.value.clone()
+        .CaptionLang => s.caption_lang.value.clone()
+        .Bulk => s.bulk.value.clone()
+    }
+}
+
+/// A whole number from 1, or `.None`.
+priv fn whole(text: str) -> Option<u64> {
+    let n = std.num.parse_u64(text.trim()) ?? 0
+    if n == 0 { .None } else { .Some(n) }
+}
+
+/// Keeps letters, digits and `-`; yt-dlp reads anything else as a pattern.
+priv fn language_code(text: str) -> str {
+    let out = ""
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        let keep = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-'
+        if keep { out.push(text[i..i + 1]) }
+    }
+    if out.is_empty() { "en" } else { out }
+}
