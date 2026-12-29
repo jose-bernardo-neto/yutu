@@ -38,8 +38,10 @@ Ao trocar um programa de `tools\`, atualize a licença dele em `installer/licens
 | `links.blood` | reconhece links do YouTube e recusa o resto |
 | `options.blood` | opções e argumentos do yt-dlp |
 | `report.blood` | lê o que o yt-dlp imprime |
-| `queue.blood` | fila, progresso, cancelar e repetir |
+| `queue.blood` | fila, progresso, cancelar, repetir e quem baixa o quê (até dois vídeos por vez) |
 | `engine.blood` | processos filhos, sem travar a janela |
+| `crew.blood` | os processos do yt-dlp que executam a fila |
+| `e2e.blood` | baixa uma lista pelo terminal, para medir e testar |
 | `design.blood` | design system: cores, letra, ícones e componentes ([docs](docs/design-system.md)) |
 | `state.blood`, `views.blood`, `strings.blood` | estado, telas e textos |
 | `mascot.blood` | movimentos da mascote |

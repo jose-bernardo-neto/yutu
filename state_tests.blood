@@ -102,14 +102,14 @@ test "a bad folder or range opens the options that hold it" {
     assert s.shows_more()
 }
 
-test "cancelling the running job asks for its process to stop" {
+test "cancelling the running job lets its process go" {
     let s = ready()
     typed(mut s, .Link, "https://youtu.be/dQw4w9WgXcQ")
     s.update(.Add)
-    let _ = s.queue.start_next()
-    let _ = s.take_wants()
+    let _ = s.queue.next(s.two)
+    assert s.queue.wants(1)
     s.update(.Cancel(1))
-    assert s.take_wants() == [Want.Stop]
+    assert !s.queue.wants(1)
 }
 
 test "settings survive a round trip" {
@@ -117,13 +117,19 @@ test "settings survive a round trip" {
     s.update(.Mode(1))
     s.update(.AudioFormat(3))
     s.update(.ToggleDark)
+    s.update(.ToggleTwo)
     s.update(.Language(1))
     typed(mut s, .Folder, r"D:\Músicas")
     let text = std.json.encode(s.saved())
     let back = State.new(std.json.decode<Saved>(text)?, "")
     assert back.options() == s.options()
-    assert back.dark == s.dark && back.lang == .En
+    assert back.dark == s.dark && back.lang == .En && !back.two
     assert back.folder.value == r"D:\Músicas"
+}
+
+test "settings saved before two downloads at once existed still open, with it on" {
+    let old = std.json.decode<Saved>(r#"{"lang":"En","dark":false}"#)?
+    assert old.two && !old.dark
 }
 
 test "every choice changes the option it names" {

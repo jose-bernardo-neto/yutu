@@ -47,6 +47,8 @@ test "the range applies to lists only" {
     assert after(download_args(playlist(), Options { first: 3, last: 0 }), "-I") == "3:"
     assert !has(download_args(playlist(), Options {}), "-I")
     assert !has(download_args(video(), Options { first: 3, last: 9 }), "-I")
+    assert after(download_args(playlist(), Options { first: 3, last: 9 }, true), "-I") == "9:3:-1"
+    assert after(download_args(playlist(), Options {}, true), "-I") == ":1:-1"
 }
 
 test "captions, tags and existing files follow the options" {
@@ -76,4 +78,12 @@ test "the programs that ship with the app are used, and the ones in PATH otherwi
     let own = tool_args("C:/Yutu/tools/node.exe", "C:/Yutu/tools/ffmpeg.exe")
     assert own == ["--js-runtimes", "node:C:/Yutu/tools/node.exe", "--ffmpeg-location", "C:/Yutu/tools/ffmpeg.exe"]
     assert tool_args("node", "ffmpeg") == ["--js-runtimes", "node"]
+}
+
+test "M4A is taken as YouTube has it; only the other formats are converted" {
+    assert after(download_args(video(), Options { mode: .Audio, audio: .M4a }), "-f") == "ba[ext=m4a]/ba/b"
+    assert after(download_args(video(), Options { mode: .Audio, audio: .Mp3 }), "-f") == "ba/b"
+    assert Options { mode: .Audio, audio: .Mp3 }.recodes()
+    assert !Options { mode: .Audio, audio: .M4a }.recodes()
+    assert !Options { mode: .Video }.recodes()
 }

@@ -1,44 +1,35 @@
-/// Downloads one address without a window: `ADDRESS FOLDER video|audio [cancel]`. For checking the
-/// engine against a local server.
+/// Downloads one address without a window: `ADDRESS FOLDER video|mp3|m4a one|two LAST [cancel]`. For
+/// checking the queue and its processes against YouTube or a local server.
 namespace yutu.e2e
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } {
     let args = std.os.args()
-    if args.len() < 3 { std.sys.Stdio.eprintln("usage: ADDRESS FOLDER video|audio [cancel]"); return 2 }
-    let link = yutu.links.Link { kind: .Playlist, url: args[0].clone() }
-    let o = yutu.options.Options {
+    if args.len() < 5 { std.sys.Stdio.eprintln("usage: ADDRESS FOLDER video|mp3|m4a one|two LAST [cancel]"); return 2 }
+    let q = yutu.queue.Queue {}
+    q.add(yutu.links.Link { kind: .Playlist, url: args[0].clone() }, yutu.options.Options {
         folder: args[1].clone()
-        mode: if args[2] == "audio" { .Audio } else { .Video }
+        mode: if args[2] == "video" { .Video } else { .Audio }
+        audio: if args[2] == "m4a" { .M4a } else { .Mp3 }
+        last: std.num.parse_u64(args[4]) ?? 0
         pattern: r"$index - $title"
         list_folder: false
-    }
-    let q = yutu.queue.Queue {}
-    q.add(link, o, "e2e")
-    let _ = q.start_next()
-    let args = yutu.options.tool_args(yutu.engine.tool("node"), yutu.engine.tool("ffmpeg"))
-    for x in yutu.options.download_args(link, o) { args.push(x.clone()) }
-    let r = yutu.engine.start(yutu.engine.tool("yt-dlp"), args, 1) catch {
-        e => { std.sys.Stdio.eprintln("start: $e"); return 3 }
-    }
-    let seen: u64 = 0
+    }, "e2e")
+    let tools = yutu.options.tool_args(yutu.engine.tool("node"), yutu.engine.tool("ffmpeg"))
+    let ytdlp = yutu.engine.tool("yt-dlp")
+    let crew = yutu.crew.new()
+    let before = ""
     loop {
-        let step = r.read()
-        for line in r.take_lines() {
-            let parsed = yutu.report.parse_line(line)
-            if parsed is .Progress { .. } { seen += 1 } else { std.sys.Stdio.eprintln("$line") }
-            q.apply(1, parsed)
-        }
-        if args.len() > 3 && seen > 0 {
-            let _ = q.cancel(1)
-            r.stop()
-            std.sys.Stdio.eprintln("phase=${q.jobs[0].phase}")
-            return 0
-        }
-        if step is .Ended { break }
+        let news = yutu.crew.News {}
+        crew = yutu.crew.step(move crew, mut q, args[3] == "two", ytdlp, tools, mut news)
+        let now = "${q.jobs[0].phase} ${q.jobs[0].percent()}%"
+        for w in q.jobs[0].workers { now.push(" [${w.id}: ${w.place} ${if w.converting { "converting" } else if w.busy { "downloading" } else { "next" }}]") }
+        if now != before { std.sys.Stdio.eprintln("$now avg=${q.average / 1024}"); before = now.clone() }
+        if args.len() > 5 && q.jobs[0].percent() > 0 { let _ = q.cancel(1) }
+        if q.jobs[0].phase.is_over() && crew.is_idle() { break }
         std.time.sleep(std.time.millis(30))
     }
-    let ok = r.finish()
-    q.finish(1, ok)
-    std.sys.Stdio.eprintln("phase=${q.jobs[0].phase} saved=${q.jobs[0].saved} failures=${q.jobs[0].failures.len()} progress=$seen percent=${q.jobs[0].percent()}")
+    yutu.crew.stop(move crew)
+    for x in q.jobs[0].failures { std.sys.Stdio.eprintln("failed: $x") }
+    std.sys.Stdio.eprintln("phase=${q.jobs[0].phase} saved=${q.jobs[0].saved} failures=${q.jobs[0].failures.len()}")
     0
 }

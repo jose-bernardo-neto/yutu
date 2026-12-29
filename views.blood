@@ -43,14 +43,14 @@ priv fn sidebar(c: yutu.design.Look, s: yutu.state.State, w: yutu.strings.Words,
 
 /// The current download, in view from every page.
 priv fn now_card(c: yutu.design.Look, w: yutu.strings.Words, j: yutu.queue.Job, mut v: ui.View<yutu.state.Msg>) {
-    yutu.design.glow_card(c, mut v, "now", 10.0) { mut v =>
+    yutu.design.glow_card(c, mut v, "now${j.id}", 10.0) { mut v =>
         v.row("head", ui.Box { align: .Center }) { mut v =>
             yutu.design.text(mut v, "phase", w.phase(j.phase), 13.0, yutu.design.SEMIBOLD, c.text)
             v.space()
             yutu.design.text(mut v, "percent", "${j.percent()}%", 13.0, yutu.design.MEDIUM, c.text)
         }
         yutu.design.bar(c, mut v, "bar", j.percent(), SIDE - 56.0)
-        yutu.design.line(mut v, "title", yutu.design.short(yutu.design.plain(if j.current.is_empty() { j.title } else { j.current }), 26), 12.0, yutu.design.REGULAR, c.text)
+        yutu.design.line(mut v, "title", yutu.design.short(yutu.design.plain(if j.workers.is_empty() || j.workers[0].title.is_empty() { j.title } else { j.workers[0].title }), 26), 12.0, yutu.design.REGULAR, c.text)
         yutu.design.button(c, mut v, "stop", w.cancel, "", .Secondary, true, .Cancel(j.id))
     }
 }
@@ -106,7 +106,7 @@ priv fn more_options(c: yutu.design.Look, s: yutu.state.State, w: yutu.strings.W
             named(c, mut v, "format", w.format) { mut v =>
                 yutu.design.picker(c, mut v, "video", ["MP4", "MKV"], [], if s.choices.video == .Mp4 { 0 } else { 1 }) { i => .VideoFormat(i) }
             }
-        } else if s.choices.audio is .Mp3 | .M4a | .Opus {
+        } else if s.choices.audio == .Mp3 {
             named(c, mut v, "rate", w.bitrate) { mut v =>
                 yutu.design.picker(c, mut v, "bitrate", ["128", "192", "256", "320"], [], bitrate_index(s.choices.bitrate)) { i => .Bitrate(i) }
             }
@@ -208,10 +208,12 @@ priv fn job(c: yutu.design.Look, w: yutu.strings.Words, j: yutu.queue.Job, mut v
         yutu.design.badge(mut v, "phase", w.phase(j.phase), shape, ink)
     }
     if j.phase.is_active() {
-        if !j.current.is_empty() { yutu.design.line(mut v, "now", "${j.index}/${j.count} · ${yutu.design.short(j.current, 70)}", 13.0, yutu.design.REGULAR, c.muted) }
+        for x in j.workers {
+            if !x.title.is_empty() { yutu.design.line(mut v, "now${x.id}", "${x.place}/${j.count} · ${yutu.design.short(x.title, 70)}", 13.0, yutu.design.REGULAR, c.muted) }
+        }
         v.row("progress", ui.Box { gap: 12.0, align: .Center }) { mut v =>
             yutu.design.bar(c, mut v, "bar", j.percent(), 360.0)
-            yutu.design.text(mut v, "speed", if j.speed > 0 { "${j.percent()}% · ${rate(j.speed)}" } else { "${j.percent()}%" }, 13.0, yutu.design.MEDIUM, c.muted)
+            yutu.design.text(mut v, "speed", if j.speed() > 0 { "${j.percent()}% · ${rate(j.speed())}" } else { "${j.percent()}%" }, 13.0, yutu.design.MEDIUM, c.muted)
         }
     }
     if j.problem is .Some(p) { yutu.design.notice(mut v, "why", "${j.failures.len()} × ${w.problem(p)}", yutu.design.I_WARN, if j.phase == .Failed { c.bad } else { c.warn }) }
@@ -235,6 +237,8 @@ priv fn settings_page(c: yutu.design.Look, s: yutu.state.State, w: yutu.strings.
     }
     yutu.design.card(c, mut v, "downloads", 2.0) { mut v =>
         yutu.design.text(mut v, "name", w.downloads, yutu.design.HEADING, yutu.design.SEMIBOLD, c.text)
+        yutu.design.toggle(c, mut v, "two", w.two, s.two, .ToggleTwo)
+        yutu.design.text(mut v, "two-hint", w.two_hint, yutu.design.SMALL, yutu.design.REGULAR, c.muted)
         yutu.design.toggle(c, mut v, "skip", w.skip, s.choices.skip_existing, .Toggle(.Skip))
         yutu.design.toggle(c, mut v, "list", w.list_folder, s.choices.list_folder, .Toggle(.ListFolder))
         yutu.design.toggle(c, mut v, "tag", w.tag, s.choices.tag, .Toggle(.Tag))
