@@ -1,0 +1,50 @@
+<!-- The mascot's parts, drawn once and used by every pose. The origin is over the head and between the feet; it stands 700 tall. -->
+<defs>
+  <g id="tail" fill="none" stroke-width="62">
+    <path d="M-50 620 C-200 650 -268 560 -232 470 C-208 410 -226 372 -262 366" stroke="#4b566b" stroke-linecap="round"/>
+    <path d="M-50 620 C-200 650 -268 560 -232 470 C-208 410 -226 372 -262 366" stroke="#f3ecdf" stroke-dasharray="36 38" stroke-dashoffset="-22"/>
+  </g>
+  <g id="body">
+    <path d="M-84 400 C-132 500 -128 640 -78 672 L78 672 C128 640 132 500 84 400 Z" fill="#8f9bb0"/>
+    <path d="M-84 400 C-90 414 -96 428 -100 442 C-60 470 60 470 100 442 C96 428 90 414 84 400 Z" fill="#7a869c"/>
+    <ellipse cx="0" cy="570" rx="62" ry="88" fill="#fff8ec"/>
+    <ellipse cx="-54" cy="676" rx="48" ry="21" fill="#4b566b"/><ellipse cx="54" cy="676" rx="48" ry="21" fill="#4b566b"/>
+    <path d="M-88 456 C-150 490 -146 548 -92 556" fill="none" stroke="#8f9bb0" stroke-width="44" stroke-linecap="round"/><circle cx="-88" cy="556" r="25" fill="#4b566b"/>
+  </g>
+  <g id="wave">
+    <path d="M84 452 C140 470 190 440 208 396" fill="none" stroke="#8f9bb0" stroke-width="44" stroke-linecap="round"/>
+    <circle cx="214" cy="378" r="28" fill="#4b566b"/>
+    <path d="M200 362 L190 334 M214 354 L215 322 M228 362 L241 335" stroke="#4b566b" stroke-width="17" stroke-linecap="round"/>
+  </g>
+  <!-- Turns around (84, 452), the shoulder mascot.blood knows. -->
+  <g id="aim">
+    <path d="M84 452 C150 480 216 446 238 384" fill="none" stroke="#8f9bb0" stroke-width="44" stroke-linecap="round"/>
+    <path d="M238 356 L238 272" stroke="#4b566b" stroke-width="22" stroke-linecap="round"/>
+    <rect x="211" y="326" width="62" height="58" rx="27" fill="#4b566b"/>
+    <path d="M222 352 L204 334" stroke="#4b566b" stroke-width="18" stroke-linecap="round"/>
+  </g>
+  <g id="ear"><path d="M84 160 C70 60 150 28 184 62 C214 98 190 180 150 214 Z" fill="#8f9bb0"/><path d="M106 152 C100 92 146 66 168 86 C186 110 170 160 146 184 Z" fill="#fff8ec"/></g>
+  <path id="patch" d="M26 282 C22 232 66 206 104 226 C138 246 134 306 98 324 C64 338 30 322 26 282 Z" fill="#262c38"/>
+  <g id="cup"><rect class="phones" x="152" y="225" width="50" height="100" rx="24" fill="#ef4444"/><rect class="pads" x="140" y="233" width="24" height="84" rx="12" fill="#b91c1c"/></g>
+  <g id="head">
+    <path class="band" d="M-172 275 C-186 20 186 20 172 275" fill="none" stroke="#ef4444" stroke-width="24"/>
+    <use href="#ear"/><use href="#ear" transform="scale(-1 1)"/>
+    <path d="M0 122 C104 122 172 182 174 270 C176 330 96 424 0 424 C-96 424 -176 330 -174 270 C-172 182 -104 122 0 122 Z" fill="#8f9bb0"/>
+    <path d="M0 208 C44 164 142 176 144 268 C146 326 72 412 0 412 C-72 412 -146 326 -144 268 C-142 176 -44 164 0 208 Z" fill="#fff8ec"/>
+    <use href="#patch"/><use href="#patch" transform="scale(-1 1)"/>
+    <path d="M-20 336 C-20 324 20 324 20 336 C20 350 6 360 0 360 C-6 360 -20 350 -20 336 Z" fill="#262c38"/>
+    <path d="M-30 372 Q0 398 30 372" fill="none" stroke="#262c38" stroke-width="8" stroke-linecap="round"/>
+    <use href="#cup"/><use href="#cup" transform="scale(-1 1)"/>
+  </g>
+  <g id="eyes">
+    <circle cx="-74" cy="272" r="31" fill="#ffb703"/><circle cx="74" cy="272" r="31" fill="#ffb703"/>
+    <circle cx="-70" cy="272" r="19" fill="#14171d"/><circle cx="70" cy="272" r="19" fill="#14171d"/>
+    <circle cx="-62" cy="264" r="7" fill="#fff"/><circle cx="78" cy="264" r="7" fill="#fff"/>
+  </g>
+  <g id="eyes-up">
+    <circle cx="-74" cy="270" r="33" fill="#ffb703"/><circle cx="74" cy="270" r="33" fill="#ffb703"/>
+    <circle cx="-66" cy="259" r="20" fill="#14171d"/><circle cx="82" cy="259" r="20" fill="#14171d"/>
+    <circle cx="-58" cy="251" r="7" fill="#fff"/><circle cx="90" cy="251" r="7" fill="#fff"/>
+  </g>
+  <path id="eyes-shut" d="M-104 270 Q-74 298 -44 270 M44 270 Q74 298 104 270" fill="none" stroke="#fff8ec" stroke-width="10" stroke-linecap="round"/>
+</defs>

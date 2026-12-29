@@ -1,33 +1,9 @@
-<!-- The mascot looking up and pointing at the link field. Layers: arm, body, open, shut. cut.png comes from make.py. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600" viewBox="80 -30 1780 1780">
-  <defs>
-    <!-- Leaves out the picture's own right arm: the drawn one takes its place. -->
-    <mask id="no-arm"><rect x="0" y="-100" width="2000" height="2000" fill="#fff"/>
-      <path d="M1228 1078 L1310 1052 L1400 1010 L1452 962 L1500 950 L1500 1080 L1240 1150 Z" fill="#000"/></mask>
-    <mask id="no-nose"><rect x="0" y="0" width="2000" height="2000" fill="#fff"/><ellipse cx="1212" cy="828" rx="117" ry="151" fill="#000"/></mask>
-  </defs>
-  <g class="arm" stroke="#555557" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">
-    <path fill="#a6a6a8" d="M1120 1040 C1290 1070 1430 1050 1520 965 C1570 915 1590 870 1598 800 L1716 806 C1730 900 1708 1005 1640 1085 C1540 1195 1370 1235 1150 1215 Z"/>
-    <path fill="#878789" stroke="none" d="M1150 1208 C1370 1228 1536 1190 1636 1082 C1690 1015 1716 940 1714 850 C1690 960 1640 1040 1560 1095 C1440 1165 1300 1172 1146 1150 Z"/>
-    <!-- Index finger, then the fist with three folded fingers and the thumb across it. -->
-    <path fill="#a6a6a8" d="M1572 760 C1566 660 1560 560 1562 478 C1564 424 1640 424 1644 478 C1650 560 1654 660 1656 760 Z"/>
-    <path fill="#2b2b2d" stroke="#8a8a8c" stroke-width="7" d="M1563 510 L1562 478 C1564 424 1640 424 1644 478 L1646 510 C1620 526 1590 526 1563 510 Z"/>
-    <path fill="#a6a6a8" d="M1572 700 C1560 760 1570 830 1604 856 C1650 880 1740 872 1776 838 C1800 800 1804 740 1790 690 L1640 668 Z"/>
-    <path fill="#b9b9bb" d="M1640 742 C1630 690 1634 650 1664 648 C1694 648 1700 690 1696 742 C1692 770 1646 770 1640 742 Z"/>
-    <path fill="#b9b9bb" d="M1694 746 C1688 700 1692 662 1720 662 C1748 664 1752 704 1748 748 C1742 774 1698 772 1694 746 Z"/>
-    <path fill="#b9b9bb" d="M1746 754 C1742 716 1746 684 1770 684 C1796 688 1800 722 1794 756 C1786 778 1750 776 1746 754 Z"/>
-    <path fill="#a6a6a8" d="M1560 742 C1530 760 1530 800 1566 812 C1610 822 1660 816 1700 800 C1722 788 1716 758 1690 760 C1650 766 1610 766 1590 748 Z"/>
-    <path fill="#2b2b2d" stroke="#8a8a8c" stroke-width="7" d="M1672 762 L1690 760 C1716 758 1722 788 1700 800 L1684 806 C1672 794 1668 776 1672 762 Z"/>
-  </g>
-  <image class="body" href="cut.png" x="-560" y="-1580" width="2700" height="4800" mask="url(#no-arm)"/>
-  <g class="open" mask="url(#no-nose)">
-    <ellipse cx="930" cy="690" rx="186" ry="184" fill="#000"/><ellipse cx="930" cy="690" rx="180" ry="178" fill="#ffe135"/>
-    <ellipse cx="958" cy="664" rx="138" ry="134" fill="#000"/><circle cx="1010" cy="606" r="30" fill="#fff"/><circle cx="905" cy="735" r="13" fill="#fff" opacity=".7"/>
-    <ellipse cx="1354" cy="671" rx="116" ry="164" fill="#000"/><ellipse cx="1354" cy="671" rx="111" ry="159" fill="#ffe135"/>
-    <ellipse cx="1364" cy="648" rx="90" ry="121" fill="#000"/><circle cx="1396" cy="596" r="27" fill="#fff"/>
-  </g>
-  <g class="shut" mask="url(#no-nose)">
-    <ellipse cx="930" cy="690" rx="187" ry="185" fill="#a6a6a8"/><ellipse cx="1354" cy="671" rx="118" ry="166" fill="#a6a6a8"/>
-    <path d="M770 735 Q930 850 1092 735 M1262 715 Q1360 815 1450 705" fill="none" stroke="#000" stroke-width="22" stroke-linecap="round"/>
+<!-- The mascot looking up and pointing at the link field. Layers: arm, body, open, shut. The shoulder is at (958, 1028). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600" viewBox="0 0 1600 1600">
+  <!-- use lemur -->
+  <g transform="translate(780 70) scale(2.12)">
+    <use class="arm" href="#aim"/>
+    <g class="body"><use href="#tail"/><use href="#body"/><use href="#head"/></g>
+    <use class="open" href="#eyes-up"/><use class="shut" href="#eyes-shut"/>
   </g>
 </svg>

@@ -1,0 +1,5 @@
+<!-- The mascot waving. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600" viewBox="0 0 1600 1600">
+  <!-- use lemur -->
+  <g transform="translate(830 20) scale(2.24)"><use href="#tail"/><use href="#wave"/><use href="#body"/><use href="#head"/><use href="#eyes"/></g>
+</svg>
