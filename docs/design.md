@@ -14,7 +14,7 @@ parecido com o YoutubePlaylistDownloader.
 - Tema claro e escuro; português e inglês.
 
 ## Fora
-Outros 12 idiomas, atualizador automático, instalador.
+Outros 12 idiomas, atualizador automático.
 
 ## Abordagens
 1. **yt-dlp e ffmpeg como processos (escolhida):** mudanças do YouTube se resolvem atualizando o yt-dlp.
