@@ -15,7 +15,9 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     let q = yutu.queue.Queue {}
     q.add(link, o, "e2e")
     let _ = q.start_next()
-    let r = yutu.engine.start(yutu.engine.tool("yt-dlp"), yutu.options.download_args(link, o), 1) catch {
+    let args = yutu.options.tool_args(yutu.engine.tool("node"), yutu.engine.tool("ffmpeg"))
+    for x in yutu.options.download_args(link, o) { args.push(x.clone()) }
+    let r = yutu.engine.start(yutu.engine.tool("yt-dlp"), args, 1) catch {
         e => { std.sys.Stdio.eprintln("start: $e"); return 3 }
     }
     let seen: u64 = 0

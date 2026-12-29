@@ -40,6 +40,7 @@ priv fn run() -> u8 needs { Desktop, ui.WindowHost, std.sys.Env, std.sys.Fs, std
     let cover_file = std.path.join(std.sys.Env.var("TEMP") ?? home.clone(), "yutu-cover-${std.sys.Process.pid()}.rgba")
     let ytdlp = yutu.engine.tool("yt-dlp")
     let ffmpeg = yutu.engine.tool("ffmpeg")
+    let tools = yutu.options.tool_args(yutu.engine.tool("node"), ffmpeg)
     let s = yutu.state.State.new(load(store), folder)
     let cover_id = ui.ImageId.none()
     let probe_text = ""
@@ -99,7 +100,7 @@ priv fn run() -> u8 needs { Desktop, ui.WindowHost, std.sys.Env, std.sys.Fs, std
                     cover = .None
                     probe_text = ""
                     let args = if s.target is .Some(link) { yutu.options.probe_args(link) } else { [] }
-                    probe = launch(ytdlp, args, 0)
+                    probe = launch(ytdlp, joined(tools, args), 0)
                     if probe is .None { s.tool_missing = true; s.lookup = .Idle }
                 }
                 .Stop => { stop(move download); download = .None }
@@ -156,7 +157,7 @@ priv fn run() -> u8 needs { Desktop, ui.WindowHost, std.sys.Env, std.sys.Fs, std
             changed = true
             if s.queue.position(id) is .Some(at) {
                 stop(move download)
-                download = launch(ytdlp, yutu.options.download_args(s.queue.jobs[at].link, s.queue.jobs[at].options), id)
+                download = launch(ytdlp, joined(tools, yutu.options.download_args(s.queue.jobs[at].link, s.queue.jobs[at].options)), id)
             }
             if download is .None { s.tool_missing = true; s.queue.finish(id, false) }
         }
@@ -231,4 +232,10 @@ priv fn wants_animations() -> bool needs { Desktop } {
     let on: Vec<i32> = [1]
     let ok = Desktop.system_parameter(0x1042, 0, mut on, 0)
     ok == 0 || on[0] != 0
+}
+
+priv fn joined(a: Vec<str>, b: Vec<str>) -> Vec<str> {
+    let all = a.clone()
+    for x in b { all.push(x.clone()) }
+    all
 }
