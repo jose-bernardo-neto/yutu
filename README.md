@@ -16,7 +16,7 @@ O ffmpeg e o Node.js precisam estar no `PATH` (o yt-dlp usa o Node para o YouTub
 ## Testar
 
     blood test --engine vm links_tests.blood options_tests.blood report_tests.blood queue_tests.blood design_tests.blood
-    blood test --engine native state_tests.blood
+    blood test --engine native state_tests.blood mascot_tests.blood
 
 ## Onde está cada coisa
 
@@ -29,8 +29,9 @@ O ffmpeg e o Node.js precisam estar no `PATH` (o yt-dlp usa o Node para o YouTub
 | `engine.blood` | processos filhos, sem travar a janela |
 | `design.blood` | design system: cores, letra, ícones e componentes ([docs](docs/design-system.md)) |
 | `state.blood`, `views.blood`, `strings.blood` | estado, telas e textos |
+| `mascot.blood` | movimentos da mascote |
 | `main.blood` | laço da janela |
-| `assets/` | fontes, mascote e ícone; `python assets/make.py` refaz as imagens (usa ffmpeg) |
+| `assets/` | fontes, mascote e ícone; `python assets/make.py` refaz as imagens (usa ffmpeg e o Edge); as poses são os SVG de `assets/poses` |
 
 As configurações ficam em `%APPDATA%\Yutu\settings.json`.
 

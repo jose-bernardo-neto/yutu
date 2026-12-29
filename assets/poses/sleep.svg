@@ -1,0 +1,72 @@
+<!-- The mascot asleep in a rocking chair. The rockers are arcs of radius 1500 around (740, 20): mascot.blood rolls them on the floor. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600" viewBox="0 0 1600 1600">
+  <defs>
+    <clipPath id="head"><path d="M322 126 L288 215 L284 300 L298 400 L322 480 L358 547 L408 608 L464 652 L460 700 L466 770 L478 825 L466 862 L488 872 L496 900 L500 935 L522 962 L545 968 L572 1003 L640 1043 L740 1078 L840 1090 L940 1093 L1100 1084 L1212 1074 L1302 1049 L1402 1004 L1447 958 L1500 895 L1600 880 L1640 40 L1400 40 L1200 180 L1000 140 L800 180 L700 270 L480 160 L360 80 Z"/></clipPath>
+    <clipPath id="blanket"><path d="M560 985 C640 925 830 905 980 945 C1085 972 1150 1030 1168 1100 C1182 1160 1186 1215 1180 1262 C1130 1284 1100 1250 1062 1268 C1022 1290 990 1254 950 1272 C905 1294 870 1256 828 1274 C780 1292 745 1258 700 1272 C650 1284 610 1262 576 1262 C548 1170 540 1070 560 985 Z"/></clipPath>
+    <mask id="no-nose"><rect width="2000" height="2000" fill="#fff"/><ellipse cx="1212" cy="828" rx="117" ry="151" fill="#000"/></mask>
+  </defs>
+  <g stroke="#5a3418" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Far side of the chair. -->
+    <g fill="#8a5530">
+      <path d="M330 1395 A1500 1500 0 0 0 1400 1360 L1412 1396 A1500 1500 0 0 1 338 1434 Z"/>
+      <path d="M1140 1080 L1180 1080 L1206 1400 L1164 1408 Z"/><path d="M600 1080 L640 1080 L620 1440 L578 1440 Z"/>
+      <path d="M548 250 C560 232 592 232 600 254 L716 1080 L664 1080 Z"/>
+    </g>
+    <!-- Backrest. -->
+    <g fill="#b87a48">
+      <path d="M246 330 C330 236 470 196 596 236 L612 340 C500 306 372 336 268 430 Z"/>
+      <path d="M282 520 C390 440 510 410 624 432 L636 510 C520 490 400 520 298 600 Z"/>
+      <path d="M312 690 C410 620 530 596 650 612 L660 690 C545 674 430 700 326 770 Z"/>
+      <path d="M340 860 C440 800 560 780 676 792 L686 868 C570 856 460 880 354 938 Z"/>
+    </g>
+    <path fill="#c98a55" d="M222 330 C228 304 268 300 278 326 L424 1130 L364 1130 Z"/>
+    <!-- Seat. -->
+    <path fill="#c98a55" d="M352 1130 L620 1062 L1236 1062 L1150 1130 Z"/>
+  </g>
+  <!-- Tail, over the side of the seat. -->
+  <g fill="none" stroke-linecap="round">
+    <path id="t" d="M520 1090 C380 1090 250 1110 190 1200 C140 1280 170 1370 250 1385" stroke="#555557" stroke-width="116"/>
+    <path d="M520 1090 C380 1090 250 1110 190 1200 C140 1280 170 1370 250 1385" stroke="#a6a6a8" stroke-width="100"/>
+    <path d="M520 1090 C380 1090 250 1110 190 1200 C140 1280 170 1370 250 1385" stroke="#fff" stroke-width="100" stroke-linecap="butt" stroke-dasharray="72 78" stroke-dashoffset="-60"/>
+    <path d="M500 1128 C390 1128 280 1150 224 1220 C186 1284 200 1338 256 1346" stroke="#000" stroke-opacity=".13" stroke-width="26"/>
+  </g>
+  <!-- Body, feet and blanket. -->
+  <g stroke="#555557" stroke-width="9" stroke-linejoin="round">
+    <path fill="#878789" d="M520 760 C470 900 470 1020 520 1100 L1000 1100 C1040 980 1020 860 960 760 Z"/>
+    <path fill="#e2e4dd" stroke="#fff" d="M680 780 C640 880 660 980 720 1040 L930 1040 C980 960 970 860 930 780 Z"/>
+    <path fill="#a6a6a8" d="M1020 1180 C1010 1250 1016 1290 1030 1322 L1120 1322 C1130 1270 1130 1230 1120 1180 Z"/>
+    <path fill="#a6a6a8" d="M1112 1160 C1106 1230 1112 1262 1126 1296 L1212 1290 C1218 1240 1212 1200 1190 1160 Z"/>
+    <path fill="#1c1c1e" stroke="#6d6d6f" stroke-width="7" d="M1020 1312 C1060 1296 1130 1300 1170 1330 C1190 1350 1176 1366 1152 1360 C1144 1378 1120 1378 1108 1366 C1090 1380 1066 1376 1058 1360 C1030 1364 1012 1340 1020 1312 Z"/>
+    <path fill="#1c1c1e" stroke="#6d6d6f" stroke-width="7" d="M1122 1284 C1160 1268 1230 1272 1264 1300 C1284 1320 1270 1336 1248 1330 C1240 1346 1216 1346 1204 1334 C1180 1346 1132 1330 1122 1284 Z"/>
+  </g>
+  <g clip-path="url(#blanket)">
+    <rect x="500" y="880" width="720" height="440" fill="#ef4444"/>
+    <g stroke="#fff" stroke-opacity=".55" stroke-width="16" fill="none">
+      <path d="M540 1090 C700 1020 960 1020 1190 1130"/><path d="M540 1190 C700 1130 960 1130 1200 1215"/>
+      <path d="M690 900 C670 1040 680 1180 690 1300"/><path d="M840 900 C850 1040 850 1180 846 1300"/><path d="M990 930 C1020 1040 1026 1180 1020 1300"/>
+    </g>
+    <path d="M560 985 C540 1070 548 1170 576 1262 L640 1280 C606 1170 604 1070 640 940 Z" fill="#000" opacity=".16"/>
+  </g>
+  <path d="M560 985 C640 925 830 905 980 945 C1085 972 1150 1030 1168 1100 C1182 1160 1186 1215 1180 1262 C1130 1284 1100 1250 1062 1268 C1022 1290 990 1254 950 1272 C905 1294 870 1256 828 1274 C780 1292 745 1258 700 1272 C650 1284 610 1262 576 1262 C548 1170 540 1070 560 985 Z" fill="none" stroke="#8f1d1d" stroke-width="9" stroke-linejoin="round"/>
+  <!-- Paws resting on the blanket. -->
+  <g stroke="#555557" stroke-width="9" stroke-linejoin="round">
+    <path fill="#a6a6a8" d="M560 830 C520 930 560 1010 660 1020 C720 1026 770 1010 790 990 L770 930 C720 940 680 920 680 850 Z"/>
+    <path fill="#1c1c1e" stroke="#6d6d6f" stroke-width="7" d="M766 928 C800 916 846 930 850 950 C852 966 836 970 826 966 C838 980 830 994 814 990 C812 1006 792 1008 780 996 Z"/>
+    <path fill="#a6a6a8" d="M960 850 C1010 920 1000 990 930 1004 L890 1000 L888 946 C920 944 926 910 910 860 Z"/>
+    <path fill="#1c1c1e" stroke="#6d6d6f" stroke-width="7" d="M894 944 C866 940 838 956 842 972 C846 984 858 984 866 980 C858 996 870 1006 884 1002 L900 1002 Z"/>
+  </g>
+  <!-- Head, asleep and leaning forward. -->
+  <g transform="translate(170 118) rotate(9 660 560) scale(.72)">
+    <image href="cut.png" x="-560" y="-1580" width="2700" height="4800" clip-path="url(#head)"/>
+    <g mask="url(#no-nose)">
+      <ellipse cx="930" cy="690" rx="187" ry="185" fill="#a6a6a8"/><ellipse cx="1354" cy="671" rx="118" ry="166" fill="#a6a6a8"/>
+      <path d="M770 740 Q930 860 1092 740 M1262 720 Q1360 825 1450 710" fill="none" stroke="#000" stroke-width="24" stroke-linecap="round"/>
+    </g>
+  </g>
+  <!-- Near side of the chair. -->
+  <g stroke="#5a3418" stroke-width="9" stroke-linejoin="round" stroke-linecap="round" fill="#c98a55">
+    <path d="M384 1130 L432 1130 L420 1486 L372 1478 Z"/><path d="M1092 1130 L1140 1130 L1160 1448 L1112 1460 Z"/>
+    <path d="M346 1122 L1156 1122 L1156 1166 L352 1166 Z"/>
+    <path fill="#b87a48" d="M140 1394 A1500 1500 0 0 0 1340 1394 L1354 1354 L1326 1346 A1450 1450 0 0 1 154 1346 L126 1354 Z"/>
+  </g>
+</svg>

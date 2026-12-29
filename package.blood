@@ -8,5 +8,5 @@ Package {
     ]
     windows: Windows { icon: "assets/yutu.ico", product: "Yutu", description: "Yutu" }
     // Opens as a window, without a console behind it.
-    ffi: .Some { value: Ffi { windows: Link { ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] } } }
+    ffi: .Some { value: Ffi { symbols: ["SystemParametersInfoW"], windows: Link { ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] } } }
 }

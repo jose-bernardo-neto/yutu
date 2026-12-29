@@ -1,0 +1,46 @@
+namespace yutu.mascot
+
+priv fn dot(side: u64, x: u64, y: u64) -> Vec<u8> {
+    let p = Vec.filled<u8>(side * side * 4, 0)
+    let at = (y * side + x) * 4
+    for k in 0..4 { p[at + k] = 255 }
+    p
+}
+
+priv fn alpha(p: Vec<u8>, side: u64, x: u64, y: u64) -> u8 { p[(y * side + x) * 4 + 3] }
+
+test "no turn leaves the picture as it was" {
+    let p = dot(9, 6, 4)
+    assert turned(p, 9, 0.0, 4.0, 4.0, 0.0) == p
+}
+
+test "a picture turns clockwise around its pivot and slides" {
+    // A dot at the right of the pivot goes below it after a quarter turn.
+    let p = turned(dot(9, 6, 4), 9, 90.0, 4.0, 4.0, 0.0)
+    assert alpha(p, 9, 4, 6) > 250 && alpha(p, 9, 6, 4) < 5
+    let moved = turned(dot(9, 6, 4), 9, 0.0, 4.0, 4.0, -2.0)
+    assert alpha(moved, 9, 4, 4) == 255 && alpha(moved, 9, 6, 4) == 0
+}
+
+test "edges keep their color when they blend with nothing" {
+    let p = turned(dot(9, 4, 4), 9, 0.0, 4.0, 4.0, 0.5)
+    let at = (4 * 9 + 4) * 4
+    assert p[at] == 255 && p[at + 3] > 120 && p[at + 3] < 135
+}
+
+test "every movement comes back to where it began" {
+    assert chair(0) == 0.0
+    assert std.f32.abs(chair(CHAIR_MS)) < 0.01
+    assert chair(CHAIR_MS / 4) > 3.0 && chair(CHAIR_MS * 3 / 4) < -3.0
+    assert jab(0) < 0.01 && jab(JAB_MS / 2) > 0.99 && jab(JAB_MS * 3) == 0.0
+    assert !blinks(0) && blinks(BLINK_EVERY_MS - 1)
+}
+
+test "each z starts and ends invisible, and climbs in between" {
+    for i in 0..3 {
+        let start = SNORE_MS - i * SNORE_MS / 3
+        assert snore(i, start).alpha < 0.01
+        assert snore(i, start + SNORE_MS / 2).alpha > 0.9
+        assert snore(i, start + SNORE_MS / 2).up > snore(i, start + SNORE_MS / 4).up
+    }
+}
