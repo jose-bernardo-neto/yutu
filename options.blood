@@ -1,5 +1,5 @@
 /// What to download and how, and the yt-dlp arguments that say so.
-namespace downloader.options
+namespace yutu.options
 
 @derive(Copy, Eq, Show, std.Json) pub enum Mode { Video, Audio }
 @derive(Copy, Eq, Show, std.Json) pub enum VideoFormat { Mp4, Mkv }
@@ -42,7 +42,7 @@ priv fn base_args() -> Vec<str> {
 }
 
 /// Asks what an address holds without downloading it.
-pub fn probe_args(link: downloader.links.Link) -> Vec<str> {
+pub fn probe_args(link: yutu.links.Link) -> Vec<str> {
     let args = base_args()
     if link.kind == .Video {
         add(mut args, ["--no-playlist", "--skip-download", "--print", "@@count 1"])
@@ -56,8 +56,8 @@ pub fn probe_args(link: downloader.links.Link) -> Vec<str> {
     args
 }
 
-/// Downloads an address, reporting in the lines [[downloader.report.parse_line]] reads.
-pub fn download_args(link: downloader.links.Link, o: Options) -> Vec<str> {
+/// Downloads an address, reporting in the lines [[yutu.report.parse_line]] reads.
+pub fn download_args(link: yutu.links.Link, o: Options) -> Vec<str> {
     let args = base_args()
     let is_list = link.kind != .Video
     add(mut args, ["--ignore-errors", "--newline", "--progress", "--no-simulate", "--windows-filenames"])

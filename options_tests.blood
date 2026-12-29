@@ -1,4 +1,4 @@
-namespace downloader.options
+namespace yutu.options
 
 priv fn has(args: Vec<str>, flag: str) -> bool { args.contains(flag) }
 
@@ -9,12 +9,12 @@ priv fn after(args: Vec<str>, flag: str) -> str {
     "missing"
 }
 
-priv fn playlist() -> downloader.links.Link {
-    downloader.links.Link { kind: .Playlist, url: "https://www.youtube.com/playlist?list=PL1" }
+priv fn playlist() -> yutu.links.Link {
+    yutu.links.Link { kind: .Playlist, url: "https://www.youtube.com/playlist?list=PL1" }
 }
 
-priv fn video() -> downloader.links.Link {
-    downloader.links.Link { kind: .Video, url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }
+priv fn video() -> yutu.links.Link {
+    yutu.links.Link { kind: .Video, url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }
 }
 
 test "the address always comes last, after the end of options" {

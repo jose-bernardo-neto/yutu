@@ -1,4 +1,4 @@
-namespace downloader.state
+namespace yutu.state
 
 priv fn typed(mut s: State, name: Field, text: str) {
     s.set_field(name, text)
@@ -63,13 +63,43 @@ test "a sign-in wall while looking up is explained" {
     assert s.lookup == .Failed { problem: .NeedsLogin }
 }
 
-test "bulk links all go to the queue" {
+test "several links in the one field all go to the queue" {
     let s = ready()
-    typed(mut s, .Bulk, "youtu.be/dQw4w9WgXcQ nope https://www.youtube.com/@Nome")
-    s.update(.AddBulk)
+    typed(mut s, .Link, "youtu.be/dQw4w9WgXcQ nope https://www.youtube.com/@Nome")
+    assert s.links.len() == 2 && s.refused == ["nope"]
+    assert s.take_wants().is_empty()
+    typed(mut s, .First, "5")
+    assert s.can_add()
+    s.update(.Add)
     assert s.queue.jobs.len() == 2
-    assert s.bulk.value == "nope"
-    assert s.page == 1
+    assert s.queue.jobs[0].options.first == 1
+    assert s.link.value == "nope"
+    assert s.just_added
+}
+
+test "going from several links to one looks that one up" {
+    let s = ready()
+    typed(mut s, .Link, "youtu.be/dQw4w9WgXcQ https://www.youtube.com/@Nome")
+    typed(mut s, .Link, "youtu.be/dQw4w9WgXcQ")
+    assert s.lookup is .Loading
+    assert s.take_wants() == [Want.Probe]
+}
+
+test "clearing the field starts over" {
+    let s = ready()
+    typed(mut s, .Link, "https://youtu.be/dQw4w9WgXcQ")
+    s.update(.ClearLink)
+    assert s.link.value == "" && s.links.is_empty() && s.lookup is .Idle
+}
+
+test "a bad folder or range opens the options that hold it" {
+    let s = ready()
+    assert !s.shows_more()
+    typed(mut s, .Folder, "Downloads")
+    assert s.shows_more()
+    typed(mut s, .Folder, r"D:\Vídeos")
+    s.update(.More)
+    assert s.shows_more()
 }
 
 test "cancelling the running job asks for its process to stop" {

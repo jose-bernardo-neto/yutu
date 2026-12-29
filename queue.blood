@@ -1,12 +1,12 @@
 /// The download queue: what waits, what runs and how each one ended.
-namespace downloader.queue
+namespace yutu.queue
 
 @derive(Copy, Eq, Show) pub enum Phase { Waiting, Running, Converting, Done, Partial, Failed, Cancelled }
 
 pub struct Job {
     id: u64
-    link: downloader.links.Link
-    options: downloader.options.Options
+    link: yutu.links.Link
+    options: yutu.options.Options
     title: str
     phase: Phase = .Waiting
     /// Position of the current video, from 1, and how many the list has.
@@ -19,7 +19,7 @@ pub struct Job {
     saved: u64 = 0
     last_path: str = ""
     failures: Vec<str> = []
-    problem: Option<downloader.report.Problem> = .None
+    problem: Option<yutu.report.Problem> = .None
 }
 
 pub struct Queue { jobs: Vec<Job> = [], last_id: u64 = 0 }
@@ -35,7 +35,7 @@ pub fn Job.percent(j: Job) -> u64 {
     std.num.min(((j.index - 1) * 100 + here) / j.count, 100)
 }
 
-pub fn Queue.add(mut q: Queue, link: downloader.links.Link, options: downloader.options.Options, title: str) {
+pub fn Queue.add(mut q: Queue, link: yutu.links.Link, options: yutu.options.Options, title: str) {
     q.last_id += 1
     q.jobs.push(Job { id: q.last_id, link: link.clone(), options: options.clone(), title: title.clone() })
 }
@@ -50,7 +50,7 @@ pub fn Queue.start_next(mut q: Queue) -> Option<u64> {
 }
 
 /// Applies one line of yt-dlp's output to job `id`.
-pub fn Queue.apply(mut q: Queue, id: u64, line: downloader.report.Line) {
+pub fn Queue.apply(mut q: Queue, id: u64, line: yutu.report.Line) {
     let .Some(at) = q.position(id) else { return }
     if !q.jobs[at].phase.is_active() { return }
     match line {
@@ -74,7 +74,7 @@ pub fn Queue.apply(mut q: Queue, id: u64, line: downloader.report.Line) {
         .Converting => { q.jobs[at].phase = .Converting; q.jobs[at].speed = 0 }
         .Finished { path } => { q.jobs[at].saved += 1; q.jobs[at].last_path = path.clone() }
         .Failed { message } => {
-            if q.jobs[at].problem is .None { q.jobs[at].problem = .Some(downloader.report.problem_of(message)) }
+            if q.jobs[at].problem is .None { q.jobs[at].problem = .Some(yutu.report.problem_of(message)) }
             q.jobs[at].failures.push(message.clone())
         }
     }

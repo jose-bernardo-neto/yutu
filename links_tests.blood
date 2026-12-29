@@ -1,4 +1,4 @@
-namespace downloader.links
+namespace yutu.links
 
 priv fn url_of(text: str) -> str {
     if parse(text) is .Some(link) { link.url.clone() } else { "refused" }
@@ -46,4 +46,9 @@ test "bulk text keeps order, drops repeats and reports bad lines" {
     assert bulk.links[1].kind == .Channel
     assert bulk.refused.len() == 1
     assert bulk.refused[0] == "nope"
+}
+
+test "links pasted without a space between them are told apart" {
+    let bulk = parse_many("https://youtu.be/dQw4w9WgXcQhttps://www.youtube.com/@Nome")
+    assert bulk.links.len() == 2 && bulk.refused.is_empty()
 }

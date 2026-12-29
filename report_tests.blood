@@ -1,4 +1,4 @@
-namespace downloader.report
+namespace yutu.report
 
 test "progress lines carry bytes and speed" {
     assert parse_line("@@P|1048576|4194304|NA|524288.75") == .Progress { done: 1048576, total: 4194304, speed: 524288 }
