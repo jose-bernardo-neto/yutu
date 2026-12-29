@@ -1,4 +1,4 @@
-"""Builds the mascot, its poses and the app icon from docs/991847517959016351.jpg.
+"""Builds the mascot, its poses, the app icon and the installer's pictures from docs/991847517959016351.jpg.
 
 Needs ffmpeg on PATH and Microsoft Edge, which draws the poses in assets/poses.
 
@@ -12,6 +12,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import time
 from collections import deque
 
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
@@ -67,10 +68,13 @@ def scaled(rgba, side, to, kind):
     return ffmpeg(raw + fit + ["-frames:v", "1", "-pix_fmt", "rgba", "-f", *kind, "-"], rgba)
 
 
-def drawn(name, hide=""):
-    """Renders a drawing from assets/poses with a clear background."""
+def drawn(name, hide="", pictures={}):
+    """Renders a drawing from assets/poses with a clear background. `pictures` are PNG files it can use."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         shutil.copy("assets/lemur-cut.png", folder + "/cut.png")
+        shutil.copy("assets/fonts/Inter-SemiBold.ttf", folder + "/inter.ttf")
+        for file, png in pictures.items():
+            open(f"{folder}/{file}.png", "wb").write(png)
         svg = open(f"assets/poses/{name}.svg", encoding="utf-8").read()
         svg = svg.replace("</svg>", f"<style>{hide or '.none'} {{ display: none }}</style></svg>")
         open(folder + "/pose.html", "w", encoding="utf-8").write(f"<!doctype html><style>body {{ margin: 0 }}</style>{svg}")
@@ -78,18 +82,34 @@ def drawn(name, hide=""):
         args = [EDGE, "--headless", "--disable-gpu", "--no-first-run", f"--user-data-dir={folder}/profile",
                 "--hide-scrollbars", "--default-background-color=00000000", f"--window-size={DRAWN},{DRAWN}",
                 f"--screenshot={shot}", pathlib.Path(folder, "pose.html").as_uri()]
-        # Edge sometimes hangs on start, so it gets a second chance.
-        for last in (False, True):
-            try:
-                subprocess.run(args, check=True, timeout=25, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                break
-            except subprocess.TimeoutExpired:
-                if last:
-                    raise
+        # Edge can take long to close after the picture is ready, or never do it, so this doesn't wait for that.
+        edge = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            size, end = -1, time.time() + 30
+            while size <= 0 or size != (os.path.getsize(shot) if os.path.exists(shot) else 0):
+                if time.time() > end:
+                    raise TimeoutError(f"Edge didn't draw {name}")
+                size = os.path.getsize(shot) if os.path.exists(shot) else 0
+                time.sleep(0.4)
+        finally:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(edge.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return ffmpeg(["-i", shot, "-f", "rawvideo", "-pix_fmt", "rgba", "-"])
 
 
 RAW, PNG = ["rawvideo"], ["image2pipe", "-c:v", "png"]
+
+
+def installer(poses):
+    """The pictures of the installer, in the sizes Windows uses from 100% to 250%. The last screen shrinks its only one."""
+    whole = {name: scaled(rgba, DRAWN, DRAWN, PNG) for name, rgba in poses.items()}
+    for name, hide, sizes in (("welcome", ".finish", (100, 125, 150, 200, 250)), ("finish", ".welcome", (250,))):
+        panel = drawn("panel", hide, whole)
+        for percent in sizes:
+            w, h = 164 * percent // 100, 314 * percent // 100
+            open(f"installer/{name}-{percent}.png", "wb").write(ffmpeg(
+                ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{DRAWN}x{DRAWN}", "-i", "-", "-vf",
+                 f"crop=820:1570:0:0,scale={w}:{h}:flags=lanczos", "-frames:v", "1", "-pix_fmt", "rgb24", "-f", *PNG, "-"], panel))
+    open("installer/sleep.png", "wb").write(scaled(poses["sleep"], DRAWN, 480, PNG))
 
 
 def on_tile(head, side):
@@ -114,8 +134,10 @@ def main():
     open("assets/lemur-small.rgba", "wb").write(scaled(body, BODY[2], 64, RAW))
     open("assets/lemur-cut.png", "wb").write(
         ffmpeg(["-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}", "-i", "-", "-frames:v", "1", "-f", *PNG, "-"], rgba))
-    for file, pose, hide in POSES:
-        open(f"assets/{file}.rgba", "wb").write(scaled(drawn(pose, hide), DRAWN, POSE, RAW))
+    poses = {file: drawn(pose, hide) for file, pose, hide in POSES}
+    for file, pose in poses.items():
+        open(f"assets/{file}.rgba", "wb").write(scaled(pose, DRAWN, POSE, RAW))
+    installer(poses)
     tile, size = on_tile(square(rgba, HEAD), HEAD[2])
     pages = [(n, scaled(tile, size, n, PNG)) for n in (16, 24, 32, 48, 64, 128, 256)]
     at, index, data = 6 + 16 * len(pages), b"", b""

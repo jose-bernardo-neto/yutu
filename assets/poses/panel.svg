@@ -1,0 +1,13 @@
+<!-- The tall picture at the left of the installer. welcome waves, finish points up. The poses come from make.py. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600" viewBox="0 0 1600 1600">
+  <style>@font-face { font-family: Inter; src: url(inter.ttf) } text { font: 150px Inter; fill: #f2f3f5; text-anchor: middle; letter-spacing: -4px }</style>
+  <defs>
+    <linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f1115"/><stop offset=".45" stop-color="#1e0808"/><stop offset="1" stop-color="#8f1010"/></linearGradient>
+  </defs>
+  <rect width="820" height="1570" fill="url(#glow)"/>
+  <text x="410" y="330">Yutu</text>
+  <ellipse cx="410" cy="1290" rx="270" ry="34" fill="#000" opacity=".35"/>
+  <!-- The picture as it is, waving. -->
+  <image class="welcome" href="cut.png" x="-298" y="-317" width="1350" height="2400"/>
+  <g class="finish"><image href="arm.png" x="28" y="535" width="800" height="800"/><image href="point.png" x="28" y="535" width="800" height="800"/></g>
+</svg>

@@ -1,0 +1,11 @@
+Yutu ships with these programs and files, unchanged, each under its own license.
+
+yt-dlp         The Unlicense, with parts under GPLv3+ and others   yt-dlp.txt
+               https://github.com/yt-dlp/yt-dlp
+FFmpeg         GNU GPL version 3 (gyan.dev "essentials" build)     ffmpeg.txt
+               https://www.gyan.dev/ffmpeg/builds/   source: https://github.com/FFmpeg/FFmpeg
+Node.js        MIT, with other licenses for its parts              node.txt
+               https://github.com/nodejs/node
+Inter          SIL Open Font License 1.1                           Inter-LICENSE.txt
+Lucide         ISC                                                 Lucide-LICENSE.txt
+vcruntime140   Microsoft Visual C++ Redistributable

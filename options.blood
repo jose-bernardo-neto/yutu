@@ -38,7 +38,14 @@ priv const NAME: str = "%(title).150B"
 
 /// Arguments every yt-dlp run starts with.
 priv fn base_args() -> Vec<str> {
-    ["--ignore-config", "--encoding", "utf-8", "--color", "never", "--no-warnings", "--js-runtimes", "node"]
+    ["--ignore-config", "--encoding", "utf-8", "--color", "never", "--no-warnings"]
+}
+
+/// Tells yt-dlp where the other programs are. A bare name means the one in `PATH`.
+pub fn tool_args(node: str, ffmpeg: str) -> Vec<str> {
+    let args = ["--js-runtimes", if node.contains("/") { "node:$node" } else { node.clone() }]
+    if ffmpeg.contains("/") { add(mut args, ["--ffmpeg-location", ffmpeg.clone()]) }
+    args
 }
 
 /// Asks what an address holds without downloading it.

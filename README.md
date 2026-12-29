@@ -11,7 +11,20 @@ Coloque o `yt-dlp.exe` em `tools\` e rode:
     powershell -ExecutionPolicy Bypass -File build.ps1
 
 O programa sai em `build\Yutu.exe`. Mantenha as pastas `build\tools` e `build\assets` junto dele.
-O ffmpeg e o Node.js precisam estar no `PATH` (o yt-dlp usa o Node para o YouTube).
+O ffmpeg e o Node.js podem estar em `tools\` ou no `PATH` (o yt-dlp usa o Node para o YouTube).
+
+## Criar o instalador
+
+Precisa do Inno Setup 6.7+ (`winget install JRSoftware.InnoSetup`) e destes programas em `tools\`, que vão junto:
+`yt-dlp.exe`, `node.exe`, `ffmpeg.exe`, `ffprobe.exe` e `vcruntime140.dll`. Depois rode:
+
+    powershell -ExecutionPolicy Bypass -File installer.ps1
+
+Ele compila o app e cria `build\installer\Yutu-Setup-VERSÃO.exe`, com a versão de `package.blood`.
+Para experimentar mudanças nas telas, `-Fast -SkipBuild` cria um maior, bem mais depressa, em `build\installer-test`.
+O instalador não pede administrador: instala em `%LOCALAPPDATA%\Programs\Yutu`. Desinstalar mantém as configurações.
+Ele não tem assinatura digital, por isso o Windows pode mostrar um aviso ao abrir.
+Ao trocar um programa de `tools\`, atualize a licença dele em `installer/licenses`.
 
 ## Testar
 
@@ -31,6 +44,7 @@ O ffmpeg e o Node.js precisam estar no `PATH` (o yt-dlp usa o Node para o YouTub
 | `state.blood`, `views.blood`, `strings.blood` | estado, telas e textos |
 | `mascot.blood` | movimentos da mascote |
 | `main.blood` | laço da janela |
+| `installer/` | telas, textos e licenças do instalador |
 | `assets/` | fontes, mascote e ícone; `python assets/make.py` refaz as imagens (usa ffmpeg e o Edge); as poses são os SVG de `assets/poses` |
 
 As configurações ficam em `%APPDATA%\Yutu\settings.json`.

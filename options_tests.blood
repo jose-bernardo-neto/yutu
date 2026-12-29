@@ -71,3 +71,9 @@ test "a pattern cannot leave the chosen folder" {
     assert output_template(r"..\..\$title", false) == ".._.._%(title).150B.%(ext)s"
     assert output_template(r"C:/x/$title", false) == "C__x_%(title).150B.%(ext)s"
 }
+
+test "the programs that ship with the app are used, and the ones in PATH otherwise" {
+    let own = tool_args("C:/Yutu/tools/node.exe", "C:/Yutu/tools/ffmpeg.exe")
+    assert own == ["--js-runtimes", "node:C:/Yutu/tools/node.exe", "--ffmpeg-location", "C:/Yutu/tools/ffmpeg.exe"]
+    assert tool_args("node", "ffmpeg") == ["--js-runtimes", "node"]
+}
