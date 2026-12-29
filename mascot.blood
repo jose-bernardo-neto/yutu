@@ -12,8 +12,8 @@ pub const BLINK_EVERY_MS: u64 = 4100
 pub const SNORE_MS: u64 = 3600
 
 // Points of the drawings in assets/poses, as fractions of their side.
-priv const SHOULDER_X: f32 = 0.624
-priv const SHOULDER_Y: f32 = 0.646
+priv const SHOULDER_X: f32 = 0.599
+priv const SHOULDER_Y: f32 = 0.6425
 /// The center and radius of the circle the rockers are part of.
 priv const ROCKER_X: f32 = 0.4625
 priv const ROCKER_Y: f32 = 0.0125
@@ -41,7 +41,7 @@ pub fn snore(i: u64, ms: u64) -> Snore {
     Snore { across: 48.0 * t + 4.0 * std.f32.sin(2.0 * std.f32.PI * t), up: 52.0 * t, size: 13.0 + 13.0 * t, alpha: std.f32.sin(std.f32.PI * t) }
 }
 
-/// The arm at `ms`. It turns around the shoulder, and stops before the finger goes behind the ear.
+/// The arm at `ms`. It turns around the shoulder, and stops before the finger goes behind the headphones.
 pub fn arm_at(picture: [u8], ms: u64) -> Vec<u8> {
     let side = SIDE.to_f32()
     turned(picture, SIDE, 9.0 - 7.0 * jab(ms), SHOULDER_X * side, SHOULDER_Y * side, 0.0)

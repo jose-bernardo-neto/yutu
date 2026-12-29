@@ -1,0 +1,7 @@
+<!-- The app icon: the head on a coral tile. The headphones are dark here, since coral wouldn't show. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600" viewBox="0 0 1600 1600">
+  <!-- use lemur -->
+  <style>.phones { fill: #262c38 } .pads { fill: #14171d } .band { stroke: #262c38 }</style>
+  <rect width="1600" height="1600" rx="368" fill="#ef4444"/>
+  <g transform="translate(800 40) scale(3.3)"><use href="#head"/><use href="#eyes"/></g>
+</svg>

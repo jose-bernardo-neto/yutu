@@ -45,7 +45,7 @@ Ao trocar um programa de `tools\`, atualize a licença dele em `installer/licens
 | `mascot.blood` | movimentos da mascote |
 | `main.blood` | laço da janela |
 | `installer/` | telas, textos e licenças do instalador |
-| `assets/` | fontes, mascote e ícone; `python assets/make.py` refaz as imagens (usa ffmpeg e o Edge); as poses são os SVG de `assets/poses` |
+| `assets/` | fontes, mascote e ícone; `python assets/make.py` refaz as imagens (usa ffmpeg e o Edge); os desenhos são os SVG de `assets/poses`, e `lemur.svg` tem as partes da mascote |
 
 As configurações ficam em `%APPDATA%\Yutu\settings.json`.
 

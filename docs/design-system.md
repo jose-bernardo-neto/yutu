@@ -6,7 +6,7 @@ Objetivo: um app mais intuitivo e leve. Você cola um ou vários links, escolhe 
 - **Menu lateral** com Baixar, Fila e Ajustes. O topo tem o lêmur e o nome; o rodapé mostra o download atual em qualquer tela.
 - **Um campo só** para um ou vários links. A aba Em massa some.
 - **À vista:** vídeo ou áudio, qualidade, Baixar. **Em "Mais opções":** formato, pasta, intervalo.
-- **Repositório privado**, porque o lêmur parece um personagem com dono. Trocar a mascote antes de torná-lo público.
+- **Mascote original:** um lêmur de fones vermelhos, desenhado para o Yutu. O histórico do Git ainda guarda a imagem antiga, que parece um personagem com dono: não torne este repositório público sem limpar o histórico.
 
 ## Caminhos considerados
 - *Componentes próprios sobre a biblioteca `ui`* (escolhido): seguem as referências, com ícones e degradês.
@@ -20,7 +20,7 @@ Objetivo: um app mais intuitivo e leve. Você cola um ou vários links, escolhe 
 | Borda | `#262A31` | `#E3E3E7` |
 | Texto / apagado | `#F2F3F5` / `#969CA6` | `#17181B` / `#63676F` |
 | Destaque (coral) | `#EF4444` | `#DC2626` |
-| Aviso (olhos do lêmur) / certo | `#F5D327` / `#3ECF8E` | `#8A6100` / `#0F6B4C` |
+| Aviso / certo | `#F5D327` / `#3ECF8E` | `#8A6100` / `#0F6B4C` |
 
 - **Letra:** Inter. 22 título da tela, 15 título de cartão, 13,5 texto, 12 apoio.
 - **Espaços:** múltiplos de 4. **Cantos:** 14 cartão, 10 controle, redondo em etiqueta e barra.
@@ -32,6 +32,11 @@ Objetivo: um app mais intuitivo e leve. Você cola um ou vários links, escolhe 
 ## Componentes (`design.blood`)
 Ícone, texto, botão (principal, secundário, discreto, só ícone), item do menu, seletor, interruptor, campo de texto,
 cartão, barra de progresso, etiqueta de situação, aviso e tela vazia com a mascote.
+
+## Desenho da mascote
+As partes do lêmur (cabeça, olhos, braços, rabo) ficam em `assets/poses/lemur.svg`, e cada pose só as posiciona.
+Mudou uma parte, rode `python assets/make.py`: o app, o ícone e o instalador saem iguais.
+Cores: pelo `#8F9BB0`, rosto `#FFF8EC`, mãos e rabo `#4B566B`, olhos `#FFB703`, fones no coral `#EF4444` (escuros no ícone, que já é coral).
 
 ## Mascote em movimento (`mascot.blood`)
 - **Baixar, sem link:** o lêmur olha para cima e aponta para o campo com dois toques, um pulinho em cada um, e descansa. Pisca de vez em quando.
