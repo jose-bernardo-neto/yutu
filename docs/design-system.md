@@ -32,3 +32,10 @@ Objetivo: um app mais intuitivo e leve. Você cola um ou vários links, escolhe 
 ## Componentes (`design.blood`)
 Ícone, texto, botão (principal, secundário, discreto, só ícone), item do menu, seletor, interruptor, campo de texto,
 cartão, barra de progresso, etiqueta de situação, aviso e tela vazia com a mascote.
+
+## Mascote em movimento (`mascot.blood`)
+- **Baixar, sem link:** o lêmur olha para cima e aponta para o campo com dois toques, um pulinho em cada um, e descansa. Pisca de vez em quando.
+- **Fila vazia:** dorme de manta na cadeira de balanço, com três "z" que sobem da cabeça, crescem e somem.
+- **Leve:** só se move na tela em que aparece e com a janela em uso. Fora disso, não gasta processador.
+- **Respeita o Windows:** com "Mostrar animações no Windows" desligado (lido ao abrir), o lêmur aparece parado.
+- O app gira o desenho sozinho, porque a biblioteca de janelas não gira imagens no Windows. Há uma imagem por pose.

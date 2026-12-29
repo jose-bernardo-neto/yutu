@@ -139,3 +139,26 @@ test "every choice changes the option it names" {
     typed(mut s, .CaptionLang, "en; rm")
     assert s.options().caption_lang == "enrm"
 }
+
+test "the mascot moves only where it shows, and only while the window is in use" {
+    let s = ready()
+    s.awake = true
+    assert s.scene() is .Point && s.moves()
+    typed(mut s, .Link, "https://youtu.be/dQw4w9WgXcQ")
+    assert s.scene() is .Hidden && !s.moves()
+    s.update(.Page(1))
+    assert s.scene() is .Sleep && s.moves()
+    s.awake = false
+    assert s.scene() is .Sleep && !s.moves()
+    s.awake = true
+    s.update(.Page(0))
+    s.update(.Add)
+    s.update(.Page(1))
+    assert s.scene() is .Hidden
+}
+
+test "a beat moves the mascot's clock and changes nothing else" {
+    let s = ready()
+    s.update(.Beat)
+    assert s.clock == yutu.mascot.FRAME_MS && s.take_wants().is_empty()
+}

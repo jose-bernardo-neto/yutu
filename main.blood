@@ -3,13 +3,17 @@ namespace yutu
 
 priv const COVER_W: u64 = 320
 priv const COVER_H: u64 = 180
-/// The sides of assets/lemur.rgba and lemur-small.rgba, in pixels. Close to the size they are drawn at,
-/// because the window doesn't smooth an image it shrinks a lot.
-priv const MASCOT: u64 = 240
+/// The side of assets/lemur-small.rgba, in pixels. Close to the size it is drawn at, because the window
+/// doesn't smooth an image it shrinks a lot.
 priv const MASCOT_SMALL: u64 = 64
 
+/// The one question the window library doesn't answer: does the user want animations?
+extern service Desktop {
+    fn system_parameter(action: u32, count: u32, @ptr mut value: [i32], update: u32) -> i32 = "SystemParametersInfoW"
+}
+
 pub fn main() -> u8 {
-    provide { ui.WindowHost, std.sys.Host } { run() }
+    provide { ui.WindowHost, std.sys.Host, Desktop } { run() }
 }
 
 priv fn shell(s: yutu.state.State, mut sh: ui.app.Shell<ui.app.Main, yutu.state.Msg>) {
@@ -17,6 +21,7 @@ priv fn shell(s: yutu.state.State, mut sh: ui.app.Shell<ui.app.Main, yutu.state.
         kind: .Standard { initial_size: ui.app.Size.new(980.0, 700.0), min: .Some(ui.app.Size.new(860.0, 560.0)) }
         theme: if s.dark { .Dark } else { .Light }
     })
+    if s.moves() { sh.every("mascot", std.time.millis(yutu.mascot.FRAME_MS.to_i64()), .Beat) }
     if s.working { sh.every("tick", std.time.millis(100), .Tick) }
 }
 
@@ -28,7 +33,7 @@ priv fn on(mut s: yutu.state.State, move msg: yutu.state.Msg, mut _cmds: ui.Cmds
     s.update(move msg)
 }
 
-priv fn run() -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Fs, std.sys.Process } {
+priv fn run() -> u8 needs { Desktop, ui.WindowHost, std.sys.Env, std.sys.Fs, std.sys.Process } {
     let home = std.sys.Env.var("USERPROFILE") ?? ""
     let folder = if home.is_empty() { "" } else { "$home\\Downloads" }
     let store = std.path.join(std.sys.Env.var("APPDATA") ?? home.clone(), "Yutu")
@@ -48,17 +53,42 @@ priv fn run() -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Fs, std.sys.Proc
     for (face, file) in [(yutu.design.REGULAR, "Inter-Regular"), (yutu.design.MEDIUM, "Inter-Medium"), (yutu.design.SEMIBOLD, "Inter-SemiBold"), (yutu.design.ICONS, "lucide")] {
         r.font(face, "$assets/fonts/$file.ttf")
     }
-    let mascot = std.sys.Fs.read("$assets/lemur.rgba") ?? []
-    let small = std.sys.Fs.read("$assets/lemur-small.rgba") ?? []
+    let animated = wants_animations()
+    let point = picture("$assets/point.rgba", yutu.mascot.SIDE)
+    let blink = picture("$assets/blink.rgba", yutu.mascot.SIDE)
+    let arm = picture("$assets/arm.rgba", yutu.mascot.SIDE)
+    let sleep = picture("$assets/sleep.rgba", yutu.mascot.SIDE)
+    let small = picture("$assets/lemur-small.rgba", MASCOT_SMALL)
+    let shown = false
+    let drawn: u64 = 0
     while r.next(mut s, shell, draw, on) {
         let changed = false
-        if mascot.len() == MASCOT * MASCOT * 4 && small.len() == MASCOT_SMALL * MASCOT_SMALL * 4 {
+        let side = yutu.mascot.SIDE
+        if !shown {
             let _ = r.with_window(ui.app.MAIN) { mut w =>
-                s.mascot = w.upload_image(mascot, MASCOT, MASCOT)
-                s.mascot_small = w.upload_image(small, MASCOT_SMALL, MASCOT_SMALL)
+                if !small.is_empty() { s.mascot_small = w.upload_image(small, MASCOT_SMALL, MASCOT_SMALL) }
+                if !(point.is_empty() || blink.is_empty() || arm.is_empty()) {
+                    s.point = w.upload_image(point, side, side)
+                    s.blink = w.upload_image(blink, side, side)
+                    s.arm = w.upload_image(yutu.mascot.arm_at(arm, 0), side, side)
+                }
+                if !sleep.is_empty() { s.sleep = w.upload_image(yutu.mascot.chair_at(sleep, 0), side, side) }
             }
-            mascot.clear()
+            shown = true
             changed = true
+        }
+        let awake = animated && (if r.window(ui.app.MAIN) is .Some(w) { w.focused } else { false })
+        if awake != s.awake { s.awake = awake; changed = true }
+        if s.moves() && s.clock != drawn {
+            // The next beat shows this frame.
+            let _ = r.with_window(ui.app.MAIN) { mut w =>
+                if s.scene() == .Sleep && !s.sleep.is_none() {
+                    s.sleep = w.replace_image(s.sleep, yutu.mascot.chair_at(sleep, s.clock), side, side)
+                } else if s.scene() == .Point && !s.arm.is_none() && yutu.mascot.jab(s.clock) != yutu.mascot.jab(drawn) {
+                    s.arm = w.replace_image(s.arm, yutu.mascot.arm_at(arm, s.clock), side, side)
+                }
+            }
+            drawn = s.clock
         }
         for want in s.take_wants() {
             changed = true
@@ -188,4 +218,17 @@ priv fn save(store: str, saved: yutu.state.Saved) needs { std.sys.Fs } {
         std.sys.Fs.make_dir_all(store)?
         std.sys.write_text(std.path.join(store, "settings.json"), std.json.encode(saved))?
     } catch { std.sys.IoError { .. } => {} }
+}
+
+/// A picture's raw pixels, or nothing when the file is missing or has another size.
+priv fn picture(path: str, side: u64) -> Vec<u8> needs { std.sys.Fs } {
+    let pixels = std.sys.Fs.read(path) ?? []
+    if pixels.len() == side * side * 4 { pixels } else { [] }
+}
+
+/// Off when "Show animations in Windows" is off in the system's settings.
+priv fn wants_animations() -> bool needs { Desktop } {
+    let on: Vec<i32> = [1]
+    let ok = Desktop.system_parameter(0x1042, 0, mut on, 0)
+    ok == 0 || on[0] != 0
 }

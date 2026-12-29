@@ -31,7 +31,12 @@ pub enum Msg {
     Reveal(u64)
     ClearFinished
     Tick
+    /// One frame of the mascot.
+    Beat
 }
+
+/// What the big mascot is doing: pointing at the link field, asleep in its chair, or not on screen.
+@derive(Copy, Eq, Show) pub enum Scene { Hidden, Point, Sleep }
 
 /// Work for `main`: look up the link, stop the running download, pick a folder, save, show a file.
 @derive(Eq, Show) pub enum Want { Probe, Stop, PickFolder, Save, Reveal { path: str } }
@@ -68,8 +73,16 @@ pub struct State {
     target: Option<yutu.links.Link> = .None
     lookup: Lookup = .Idle
     cover: ui.ImageId
-    mascot: ui.ImageId
+    /// The mascot's pictures. `arm` and `sleep` are redrawn for each frame.
+    point: ui.ImageId
+    blink: ui.ImageId
+    arm: ui.ImageId
+    sleep: ui.ImageId
     mascot_small: ui.ImageId
+    /// The mascot's clock, in milliseconds.
+    clock: u64 = 0
+    /// The window is in use and the system allows animations.
+    awake: bool = false
     more: bool = false
     queue: yutu.queue.Queue
     just_added: bool = false
@@ -85,7 +98,7 @@ pub fn State.new(saved: Saved, default_folder: str) -> State {
         lang: saved.lang, dark: saved.dark
         link: ui.TextField {}, folder: ui.TextField {}, first: ui.TextField {}, last: ui.TextField {}
         pattern: ui.TextField {}, caption_lang: ui.TextField {}
-        choices: o.clone(), cover: ui.ImageId.none(), mascot: ui.ImageId.none(), mascot_small: ui.ImageId.none(), queue: yutu.queue.Queue {}
+        choices: o.clone(), cover: ui.ImageId.none(), point: ui.ImageId.none(), blink: ui.ImageId.none(), arm: ui.ImageId.none(), sleep: ui.ImageId.none(), mascot_small: ui.ImageId.none(), queue: yutu.queue.Queue {}
     }
     s.folder.set(if o.folder.is_empty() { default_folder } else { o.folder })
     s.pattern.set(o.pattern)
@@ -139,6 +152,14 @@ pub fn State.shows_more(s: State) -> bool { s.more || !s.folder_ok() || !s.range
 pub fn State.can_add(s: State) -> bool {
     !s.links.is_empty() && s.folder_ok() && s.range_ok()
 }
+
+pub fn State.scene(s: State) -> Scene {
+    if s.page == 0 && s.links.is_empty() { return .Point }
+    if s.page == 1 && s.queue.jobs.is_empty() { return .Sleep }
+    .Hidden
+}
+
+pub fn State.moves(s: State) -> bool { s.awake && s.scene() != .Hidden }
 
 pub fn State.take_wants(mut s: State) -> Vec<Want> { std.mem.take(mut s.wants) }
 
@@ -227,6 +248,7 @@ pub fn State.update(mut s: State, move msg: Msg) {
         }
         .ClearFinished => s.queue.clear_finished()
         .Tick => {}
+        .Beat => s.clock += yutu.mascot.FRAME_MS
     }
 }
 

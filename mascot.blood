@@ -1,0 +1,100 @@
+/// The mascot's movements. Everything here is worked out from a clock in milliseconds, and the
+/// picture is turned by the program itself because the window can't rotate images on Windows.
+namespace yutu.mascot
+
+/// The side of the pose images in assets, in pixels.
+pub const SIDE: u64 = 256
+/// How long each frame stays, in milliseconds.
+pub const FRAME_MS: u64 = 33
+pub const CHAIR_MS: u64 = 3400
+pub const JAB_MS: u64 = 520
+pub const BLINK_EVERY_MS: u64 = 4100
+pub const SNORE_MS: u64 = 3600
+
+// Points of the drawings in assets/poses, as fractions of their side.
+priv const SHOULDER_X: f32 = 0.624
+priv const SHOULDER_Y: f32 = 0.646
+/// The center and radius of the circle the rockers are part of.
+priv const ROCKER_X: f32 = 0.4625
+priv const ROCKER_Y: f32 = 0.0125
+priv const ROCKER_R: f32 = 0.9375
+
+/// One of the letters over the sleeping mascot. Distances are in points from where it starts.
+@derive(Copy) pub struct Snore { across: f32, up: f32, size: f32, alpha: f32 }
+
+/// How far the chair leans at `ms`, in degrees.
+pub fn chair(ms: u64) -> f32 { 3.6 * std.f32.sin(2.0 * std.f32.PI * part(ms, CHAIR_MS)) }
+
+/// How far the pointing arm is into a jab, from 0 to 1. Two jabs, then a rest as long as three.
+pub fn jab(ms: u64) -> f32 {
+    let at = ms % (JAB_MS * 5)
+    if at >= JAB_MS * 2 { return 0.0 }
+    let s = std.f32.sin(std.f32.PI * part(at, JAB_MS))
+    s * s
+}
+
+pub fn blinks(ms: u64) -> bool { ms % BLINK_EVERY_MS >= BLINK_EVERY_MS - 150 }
+
+/// The letter number `i` of three. Each one starts a third of the way after the one before.
+pub fn snore(i: u64, ms: u64) -> Snore {
+    let t = part(ms + i * SNORE_MS / 3, SNORE_MS)
+    Snore { across: 48.0 * t + 4.0 * std.f32.sin(2.0 * std.f32.PI * t), up: 52.0 * t, size: 13.0 + 13.0 * t, alpha: std.f32.sin(std.f32.PI * t) }
+}
+
+/// The arm at `ms`. It turns around the shoulder, and stops before the finger goes behind the ear.
+pub fn arm_at(picture: [u8], ms: u64) -> Vec<u8> {
+    let side = SIDE.to_f32()
+    turned(picture, SIDE, 9.0 - 7.0 * jab(ms), SHOULDER_X * side, SHOULDER_Y * side, 0.0)
+}
+
+/// The chair at `ms`. It rolls on its rockers, so they stay on the floor.
+pub fn chair_at(picture: [u8], ms: u64) -> Vec<u8> {
+    let side = SIDE.to_f32()
+    let lean = chair(ms)
+    turned(picture, SIDE, lean, ROCKER_X * side, ROCKER_Y * side, lean * std.f32.PI / 180.0 * ROCKER_R * side)
+}
+
+/// Turns a square RGBA picture clockwise around `(px, py)`, then slides it right by `slide` pixels.
+pub fn turned(picture: [u8], side: u64, degrees: f32, px: f32, py: f32, slide: f32) -> Vec<u8> {
+    let (s, c) = std.f32.sin_cos(degrees * std.f32.PI / 180.0)
+    let out = Vec.filled<u8>(side * side * 4, 0)
+    let last = side.to_f32() - 1.0
+    for y in 0..side {
+        let dy = y.to_f32() - py
+        for x in 0..side {
+            let dx = x.to_f32() - px - slide
+            let from_x = px + dx * c + dy * s
+            let from_y = py - dx * s + dy * c
+            if from_x < 0.0 || from_y < 0.0 || from_x > last || from_y > last { continue }
+            let left = std.f32.floor(from_x)
+            let top = std.f32.floor(from_y)
+            let fx = from_x - left
+            let fy = from_y - top
+            let x0 = left.to_u64()
+            let y0 = top.to_u64()
+            let x1 = std.num.min(x0 + 1, side - 1)
+            let y1 = std.num.min(y0 + 1, side - 1)
+            let r: f32 = 0.0
+            let g: f32 = 0.0
+            let b: f32 = 0.0
+            let a: f32 = 0.0
+            // Colors count by how solid they are, or clear pixels would darken the edges.
+            for (at, share) in [((y0 * side + x0) * 4, (1.0 - fx) * (1.0 - fy)), ((y0 * side + x1) * 4, fx * (1.0 - fy)), ((y1 * side + x0) * 4, (1.0 - fx) * fy), ((y1 * side + x1) * 4, fx * fy)] {
+                let solid = share * picture[at + 3].to_f32()
+                r += solid * picture[at].to_f32()
+                g += solid * picture[at + 1].to_f32()
+                b += solid * picture[at + 2].to_f32()
+                a += solid
+            }
+            if a < 0.5 { continue }
+            let to = (y * side + x) * 4
+            out[to] = (r / a + 0.5).to_u8()
+            out[to + 1] = (g / a + 0.5).to_u8()
+            out[to + 2] = (b / a + 0.5).to_u8()
+            out[to + 3] = (a + 0.5).to_u8()
+        }
+    }
+    out
+}
+
+priv fn part(ms: u64, whole: u64) -> f32 { (ms % whole).to_f32() / whole.to_f32() }
