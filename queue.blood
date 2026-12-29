@@ -1,7 +1,29 @@
-/// The download queue: what waits, what runs and how each one ended.
+/// The download queue: what waits, what runs and how each one ended. Up to two videos are worked on
+/// at a time. When both are from one list, the second worker takes the list from its end.
 namespace yutu.queue
 
+/// The average speed, in bytes per second, from which a second download is worth it.
+pub const FAST: u64 = 900 * 1024
+priv const WORKERS: u64 = 2
+/// Speeds are believed from this many bytes into a file. Before, they are of a burst.
+priv const SETTLED: u64 = 1 << 20
+
 @derive(Copy, Eq, Show) pub enum Phase { Waiting, Running, Converting, Done, Partial, Failed, Cancelled }
+
+/// One yt-dlp process and the video it is on.
+pub struct Worker {
+    id: u64
+    backwards: bool = false
+    /// Whether it is between the start and the end of a video.
+    busy: bool = false
+    converting: bool = false
+    /// Place of its video among the ones asked for, from 1.
+    place: u64 = 0
+    title: str = ""
+    done: u64 = 0
+    total: u64 = 0
+    speed: u64 = 0
+}
 
 pub struct Job {
     id: u64
@@ -9,20 +31,31 @@ pub struct Job {
     options: yutu.options.Options
     title: str
     phase: Phase = .Waiting
-    /// Position of the current video, from 1, and how many the list has.
-    index: u64 = 0
+    /// How many videos it has, once known.
     count: u64 = 0
-    current: str = ""
-    done: u64 = 0
-    total: u64 = 0
-    speed: u64 = 0
+    workers: Vec<Worker> = []
+    /// Videos over with, counted from the start and from the end of the list.
+    front: u64 = 0
+    back: u64 = 0
+    /// A second worker was put on this list.
+    split: bool = false
+    broke: bool = false
     saved: u64 = 0
     last_path: str = ""
     failures: Vec<str> = []
     problem: Option<yutu.report.Problem> = .None
 }
 
-pub struct Queue { jobs: Vec<Job> = [], last_id: u64 = 0 }
+/// A worker to put to work on a job.
+@derive(Copy, Eq, Show) pub struct Start { worker: u64, job: u64, backwards: bool }
+
+pub struct Queue {
+    jobs: Vec<Job> = []
+    last_id: u64 = 0
+    last_worker: u64 = 0
+    /// The average speed of downloads that had the connection to themselves.
+    average: u64 = 0
+}
 
 pub fn Phase.is_active(p: Phase) -> bool { p is .Running | .Converting }
 pub fn Phase.is_over(p: Phase) -> bool { p is .Done | .Partial | .Failed | .Cancelled }
@@ -30,9 +63,19 @@ pub fn Phase.is_over(p: Phase) -> bool { p is .Done | .Partial | .Failed | .Canc
 /// How much of the whole job is done, from 0 to 100.
 pub fn Job.percent(j: Job) -> u64 {
     if j.phase == .Done { return 100 }
-    if j.count == 0 || j.index == 0 { return 0 }
-    let here = if j.phase == .Converting { 100 } else if j.total == 0 { 0 } else { std.num.min(j.done * 100 / j.total, 100) }
-    std.num.min(((j.index - 1) * 100 + here) / j.count, 100)
+    if j.count == 0 { return 0 }
+    let sum = (j.front + j.back) * 100
+    for w in j.workers {
+        if w.busy { sum += if w.converting { 100 } else if w.total == 0 { 0 } else { std.num.min(w.done * 100 / w.total, 100) } }
+    }
+    std.num.min(sum / j.count, 100)
+}
+
+/// The speed of all its downloads together.
+pub fn Job.speed(j: Job) -> u64 {
+    let sum: u64 = 0
+    for w in j.workers { sum += w.speed }
+    sum
 }
 
 pub fn Queue.add(mut q: Queue, link: yutu.links.Link, options: yutu.options.Options, title: str) {
@@ -40,60 +83,145 @@ pub fn Queue.add(mut q: Queue, link: yutu.links.Link, options: yutu.options.Opti
     q.jobs.push(Job { id: q.last_id, link: link.clone(), options: options.clone(), title: title.clone() })
 }
 
-/// Starts the oldest waiting job, unless one is running already.
-pub fn Queue.start_next(mut q: Queue) -> Option<u64> {
-    for j in q.jobs { if j.phase.is_active() { return .None } }
-    for j in mut q.jobs {
-        if j.phase == .Waiting { j.phase = .Running; return .Some(j.id) }
+/// The next worker to start, if there is work and room for it. Without `two`, one runs at a time.
+pub fn Queue.next(mut q: Queue, two: bool) -> Option<Start> {
+    let running: u64 = 0
+    for j in q.jobs { running += j.workers.len() }
+    if running >= WORKERS || (running == 1 && !(two && q.has_room())) { return .None }
+    if running == 1 {
+        for at in 0..q.jobs.len() { if q.jobs[at].can_split() { return .Some(q.start(at, true)) } }
+    }
+    for at in 0..q.jobs.len() {
+        if q.jobs[at].phase == .Waiting && !q.has_active(q.jobs[at].link) { return .Some(q.start(at, false)) }
     }
     .None
 }
 
-/// Applies one line of yt-dlp's output to job `id`.
-pub fn Queue.apply(mut q: Queue, id: u64, line: yutu.report.Line) {
-    let .Some(at) = q.position(id) else { return }
-    if !q.jobs[at].phase.is_active() { return }
+/// Whether a second worker would help the one that is running: the connection has speed to spare,
+/// or it is idle while audio is converted.
+priv fn Queue.has_room(q: Queue) -> bool {
+    // More requests only prolong a block.
+    for j in q.jobs { if j.phase.is_active() && j.problem == .Some(yutu.report.Problem.NeedsLogin) { return false } }
+    if q.average >= FAST { return true }
+    for j in q.jobs {
+        if !j.options.recodes() { continue }
+        for w in j.workers { if w.converting { return true } }
+    }
+    false
+}
+
+/// The same address twice at once would write the same files.
+priv fn Queue.has_active(q: Queue, link: yutu.links.Link) -> bool {
+    for j in q.jobs { if j.phase.is_active() && j.link == link { return true } }
+    false
+}
+
+/// A list can take a second worker once, while it still has two videos nobody is on.
+priv fn Job.can_split(j: Job) -> bool {
+    j.link.kind != .Video && !j.split && j.workers.len() == 1 && j.count >= j.front + 3
+}
+
+priv fn Queue.start(mut q: Queue, at: u64, backwards: bool) -> Start {
+    q.last_worker += 1
+    q.jobs[at].workers.push(Worker { id: q.last_worker, backwards })
+    if backwards { q.jobs[at].split = true } else { q.jobs[at].phase = .Running }
+    Start { worker: q.last_worker, job: q.jobs[at].id, backwards }
+}
+
+/// Whether a worker still has something to do. The caller stops the process of one that doesn't.
+pub fn Queue.wants(q: Queue, worker: u64) -> bool { q.find(worker) is .Some(_) }
+
+/// Applies one line of a worker's output.
+pub fn Queue.apply(mut q: Queue, worker: u64, line: yutu.report.Line) {
+    let .Some((at, i)) = q.find(worker) else { return }
+    let running: u64 = 0
+    for j in q.jobs { running += j.workers.len() }
     match line {
         .Nothing => {}
         .Named { title } => if q.jobs[at].title == q.jobs[at].link.url { q.jobs[at].title = title.clone() }
         .Started { index, count, title } => {
-            q.jobs[at].phase = .Running
-            q.jobs[at].index = index
-            q.jobs[at].count = count
-            q.jobs[at].current = title.clone()
-            q.jobs[at].done = 0
-            q.jobs[at].total = 0
-            q.jobs[at].speed = 0
+            let first = std.num.max(q.jobs[at].options.first, 1)
+            let place = if index > first { index - first + 1 } else { 1 }
+            q.jobs[at].count = std.num.max(count, place)
+            if q.jobs[at].is_taken(place, i) { q.dismiss(at, i); return }
+            let old = q.jobs[at].workers[i].clone()
+            if old.backwards { q.jobs[at].back = q.jobs[at].count - place } else { q.jobs[at].front = place - 1 }
+            q.jobs[at].workers[i] = Worker { id: old.id, backwards: old.backwards, busy: true, place, title: title.clone() }
         }
         .Progress { done, total, speed } => {
-            q.jobs[at].phase = .Running
-            q.jobs[at].done = done
-            q.jobs[at].total = total
-            q.jobs[at].speed = speed
+            q.jobs[at].workers[i].converting = false
+            q.jobs[at].workers[i].done = done
+            q.jobs[at].workers[i].total = total
+            q.jobs[at].workers[i].speed = speed
+            if running == 1 && speed > 0 && done >= SETTLED { q.average = if q.average == 0 { speed } else { (q.average * 7 + speed) / 8 } }
         }
-        .Converting => { q.jobs[at].phase = .Converting; q.jobs[at].speed = 0 }
-        .Finished { path } => { q.jobs[at].saved += 1; q.jobs[at].last_path = path.clone() }
+        // yt-dlp also reports steps from before a video starts.
+        .Converting => if q.jobs[at].workers[i].busy { q.jobs[at].workers[i].converting = true; q.jobs[at].workers[i].speed = 0 }
+        .Finished { path } => {
+            q.jobs[at].saved += 1
+            q.jobs[at].last_path = path.clone()
+            q.video_over(at, i)
+        }
         .Failed { message } => {
             if q.jobs[at].problem is .None { q.jobs[at].problem = .Some(yutu.report.problem_of(message)) }
-            q.jobs[at].failures.push(message.clone())
+            // Both workers can come across the same bad video.
+            if !q.jobs[at].failures.contains(message) { q.jobs[at].failures.push(message.clone()) }
+            q.video_over(at, i)
         }
     }
+    q.jobs[at].refresh()
 }
 
-/// Records that the process of job `id` ended. A cancelled job stays cancelled.
-pub fn Queue.finish(mut q: Queue, id: u64, ok: bool) {
-    let .Some(at) = q.position(id) else { return }
-    if !q.jobs[at].phase.is_active() { return }
-    q.jobs[at].speed = 0
-    q.jobs[at].phase = if ok && q.jobs[at].failures.is_empty() { .Done } else if q.jobs[at].saved > 0 { .Partial } else { .Failed }
+/// Whether the video at `place` is over with, or is the next one of the other worker.
+priv fn Job.is_taken(j: Job, place: u64, i: u64) -> bool {
+    let other: u64 = if j.workers.len() > 1 { 1 } else { 0 }
+    if j.workers[i].backwards { place <= j.front + other } else { place + j.back + other > j.count }
 }
 
-/// Cancels a waiting or running job. The caller stops its process.
+/// Counts the video a worker was on, and lets the worker go when the other one has the rest.
+priv fn Queue.video_over(mut q: Queue, at: u64, i: u64) {
+    if !q.jobs[at].workers[i].busy { return }
+    if q.jobs[at].workers[i].backwards { q.jobs[at].back += 1 } else { q.jobs[at].front += 1 }
+    q.jobs[at].workers[i].busy = false
+    q.jobs[at].workers[i].converting = false
+    q.jobs[at].workers[i].speed = 0
+    // Alone, it ends by itself after the last video.
+    if q.jobs[at].split && q.jobs[at].front + q.jobs[at].back + q.jobs[at].workers.len() > q.jobs[at].count { q.dismiss(at, i) }
+}
+
+priv fn Queue.dismiss(mut q: Queue, at: u64, i: u64) {
+    let _ = q.jobs[at].workers.remove(i) catch { NotFound { .. } => return }
+    q.jobs[at].settle()
+}
+
+/// Records that a worker's process ended by itself.
+pub fn Queue.finish(mut q: Queue, worker: u64, ok: bool) {
+    let .Some((at, i)) = q.find(worker) else { return }
+    if !ok { q.jobs[at].broke = true }
+    q.dismiss(at, i)
+}
+
+/// Says how the job ended, once nobody works on it.
+priv fn Job.settle(mut j: Job) {
+    if !j.workers.is_empty() { j.refresh(); return }
+    let whole = if j.split { j.front + j.back >= j.count } else { !j.broke }
+    j.phase = if whole && j.failures.is_empty() { .Done } else if j.saved > 0 { .Partial } else { .Failed }
+}
+
+/// It is converting when none of its workers is downloading.
+priv fn Job.refresh(mut j: Job) {
+    if j.workers.is_empty() { return }
+    let all = true
+    for w in j.workers { if !w.converting { all = false } }
+    j.phase = if all { .Converting } else { .Running }
+}
+
+/// Cancels a waiting or running job, and lets its workers go.
 pub fn Queue.cancel(mut q: Queue, id: u64) -> bool {
     let .Some(at) = q.position(id) else { return false }
     if q.jobs[at].phase.is_over() { return false }
     q.jobs[at].phase = .Cancelled
-    q.jobs[at].speed = 0
+    q.jobs[at].workers.clear()
     true
 }
 
@@ -114,5 +242,13 @@ pub fn Queue.clear_finished(mut q: Queue) {
 
 pub fn Queue.position(q: Queue, id: u64) -> Option<u64> {
     for i in 0..q.jobs.len() { if q.jobs[i].id == id { return .Some(i) } }
+    .None
+}
+
+/// Where a worker is: its job's position and its own in the job.
+priv fn Queue.find(q: Queue, worker: u64) -> Option<(u64, u64)> {
+    for at in 0..q.jobs.len() {
+        for i in 0..q.jobs[at].workers.len() { if q.jobs[at].workers[i].id == worker { return .Some((at, i)) } }
+    }
     .None
 }

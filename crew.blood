@@ -1,0 +1,71 @@
+/// The yt-dlp processes that carry out the queue, one for each worker.
+namespace yutu.crew
+
+pub linear struct Crew { a: Option<yutu.engine.Running>, b: Option<yutu.engine.Running> }
+
+/// What a step did: something to show changed, or yt-dlp couldn't start.
+@derive(Copy) pub struct News { changed: bool = false, missing: bool = false }
+
+pub fn new() -> Crew { Crew { a: .None, b: .None } }
+
+pub fn Crew.is_idle(c: Crew) -> bool { c.a is .None && c.b is .None }
+
+/// Reads what the processes printed, stops the ones the queue let go, and starts the next ones.
+/// `tools` tells yt-dlp where the other programs are.
+pub fn step(move c: Crew, mut q: yutu.queue.Queue, two: bool, ytdlp: str, tools: Vec<str>, mut news: News) -> Crew needs { std.sys.Process } {
+    let Crew { a, b } = move c
+    a = fill(read(move a, mut q, mut news), mut q, two, ytdlp, tools, mut news)
+    b = fill(read(move b, mut q, mut news), mut q, two, ytdlp, tools, mut news)
+    Crew { a: move a, b: move b }
+}
+
+pub fn stop(move c: Crew) needs { std.sys.Process } {
+    let Crew { a, b } = move c
+    match move a { .None => {}, .Some(r) => r.stop() }
+    match move b { .None => {}, .Some(r) => r.stop() }
+}
+
+priv fn read(move slot: Option<yutu.engine.Running>, mut q: yutu.queue.Queue, mut news: News) -> Option<yutu.engine.Running> needs { std.sys.Process } {
+    match move slot {
+        .None => .None
+        .Some(r) => {
+            let step = r.read()
+            for line in r.take_lines() { q.apply(r.worker, yutu.report.parse_line(line)); news.changed = true }
+            if !q.wants(r.worker) {
+                r.stop()
+                news.changed = true
+                return .None
+            }
+            match step {
+                .Open => .Some(move r)
+                .Ended => {
+                    let worker = r.worker
+                    q.finish(worker, r.finish())
+                    news.changed = true
+                    .None
+                }
+            }
+        }
+    }
+}
+
+priv fn fill(move slot: Option<yutu.engine.Running>, mut q: yutu.queue.Queue, two: bool, ytdlp: str, tools: Vec<str>, mut news: News) -> Option<yutu.engine.Running> needs { std.sys.Process } {
+    match move slot {
+        .Some(r) => .Some(move r)
+        .None => {
+            let .Some(next) = q.next(two) else { return .None }
+            let .Some(at) = q.position(next.job) else { return .None }
+            news.changed = true
+            let args = tools.clone()
+            for x in yutu.options.download_args(q.jobs[at].link, q.jobs[at].options, next.backwards) { args.push(x.clone()) }
+            match try yutu.engine.start(ytdlp, args, next.worker) {
+                .Ok(r) => .Some(move r)
+                .Err(_) => {
+                    news.missing = true
+                    q.finish(next.worker, false)
+                    .None
+                }
+            }
+        }
+    }
+}

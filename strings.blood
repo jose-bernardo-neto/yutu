@@ -11,7 +11,7 @@ pub struct Words {
     folder: str, choose: str, bad_folder: str
     range: str, to: str, range_hint: str, bad_range: str
     pattern: str, pattern_hint: str
-    captions: str, caption_lang: str, tag: str, skip: str, list_folder: str
+    captions: str, caption_lang: str, tag: str, skip: str, list_folder: str, two: str, two_hint: str
     download: str, added: str
     empty_title: str, empty_detail: str, clear: str
     cancel: str, retry: str, show: str
@@ -63,6 +63,7 @@ priv fn pt() -> Words {
         pattern_hint: r"Use $title, $index, $channel, $artist, $songtitle, $playlist, $genre ou $videoid."
         captions: "Baixar legendas", caption_lang: "Idioma das legendas", tag: "Gravar título, artista e álbum no arquivo"
         skip: "Pular o que já foi baixado", list_folder: "Criar uma pasta para cada playlist"
+        two: "Baixar até dois vídeos ao mesmo tempo", two_hint: "Quando a internet passa de 900 KB/s, ou enquanto um áudio é convertido."
         download: "Baixar", added: "Adicionado à fila."
         empty_title: "Nada na fila", empty_detail: "Os downloads aparecem aqui.", clear: "Limpar concluídos"
         cancel: "Cancelar", retry: "Tentar de novo", show: "Abrir pasta"
@@ -93,6 +94,7 @@ priv fn en() -> Words {
         pattern_hint: r"Use $title, $index, $channel, $artist, $songtitle, $playlist, $genre or $videoid."
         captions: "Download captions", caption_lang: "Caption language", tag: "Write title, artist and album into the file"
         skip: "Skip what's already downloaded", list_folder: "Make a folder for each playlist"
+        two: "Download up to two videos at once", two_hint: "When the connection goes over 900 KB/s, or while audio is being converted."
         download: "Download", added: "Added to the queue."
         empty_title: "Nothing in the queue", empty_detail: "Your downloads show up here.", clear: "Clear finished"
         cancel: "Cancel", retry: "Try again", show: "Open folder"

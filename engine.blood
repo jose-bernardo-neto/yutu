@@ -3,21 +3,21 @@ namespace yutu.engine
 
 /// One running program and the output it hasn't finished a line of yet.
 pub linear struct Running {
-    /// The queue job it works for; 0 when it isn't a download.
-    job: u64
+    /// The queue's worker it is; 0 when it isn't a download.
+    worker: u64
     child: std.sys.IoChild
     text: std.bytes.Bytes
 }
 
 @derive(Copy) pub enum Step { Open, Ended }
 
-pub fn start(program: str, args: Vec<str>, job: u64) -> Running needs { std.sys.Process } fails { std.sys.IoError } {
+pub fn start(program: str, args: Vec<str>, worker: u64) -> Running needs { std.sys.Process } fails { std.sys.IoError } {
     let cmd = std.sys.command(program)
     for a in args { std.sys.arg(mut cmd, a) }
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
         stdin: .Null, stdout: .Capture, stderr: .MergeStdout, own_group: true, reset_sigpipe: false, detached: false
     })?
-    Running { job, child: move child, text: std.bytes.Bytes.new() }
+    Running { worker, child: move child, text: std.bytes.Bytes.new() }
 }
 
 /// Reads everything printed so far. `Ended` means the program closed its output.

@@ -11,23 +11,191 @@ priv fn two_jobs() -> Queue {
     q
 }
 
-test "jobs run one at a time, in order" {
+priv const MB: u64 = 1 << 20
+
+/// Reports from a worker, as yt-dlp would print them.
+priv fn starts(mut q: Queue, worker: u64, index: u64, count: u64) { q.apply(worker, .Started { index, count, title: "V$index" }) }
+priv fn runs(mut q: Queue, worker: u64, speed: u64) { for _i in 0..30 { q.apply(worker, .Progress { done: MB, total: 2 * MB, speed }) } }
+priv fn ends(mut q: Queue, worker: u64) { q.apply(worker, .Finished { path: r"C:\a.mp4" }) }
+
+/// One list of `count` videos, with the first one downloading at `speed`.
+priv fn one_list(count: u64, speed: u64) -> Queue {
+    let q = Queue {}
+    q.add(link("A"), yutu.options.Options {}, "Lista A")
+    let _ = q.next(true)
+    starts(mut q, 1, 1, count)
+    runs(mut q, 1, speed)
+    q
+}
+
+test "turned off, jobs run one at a time, in order" {
     let q = two_jobs()
-    assert q.start_next() == .Some(1)
-    assert q.start_next() == .None
+    assert q.next(false) == .Some(Start { worker: 1, job: 1, backwards: false })
+    starts(mut q, 1, 1, 9)
+    runs(mut q, 1, FAST * 3)
+    assert q.next(false) == .None
     q.finish(1, true)
     assert q.jobs[0].phase == .Done
-    assert q.start_next() == .Some(2)
+    assert q.next(false) == .Some(Start { worker: 2, job: 2, backwards: false })
     q.finish(2, true)
-    assert q.start_next() == .None
+    assert q.next(false) == .None
+}
+
+test "a second worker starts only when the connection has speed to spare" {
+    let slow = one_list(9, FAST - 1)
+    assert slow.next(true) == .None
+    let fast = one_list(9, FAST * 2)
+    assert fast.next(true) == .Some(Start { worker: 2, job: 1, backwards: true })
+    assert fast.next(true) == .None
+}
+
+test "one fast moment isn't a fast connection" {
+    let q = one_list(9, 100)
+    q.apply(1, .Progress { done: MB, total: 2 * MB, speed: FAST * 2 })
+    assert q.next(true) == .None
+}
+
+test "the burst at the start of a file says nothing about the connection" {
+    let q = one_list(9, 100)
+    for _i in 0..30 { q.apply(1, .Progress { done: 15360, total: 9 * MB, speed: FAST * 9 }) }
+    assert q.next(true) == .None
+}
+
+test "no second worker while YouTube asks for a sign-in" {
+    let q = one_list(9, FAST * 2)
+    q.apply(1, .Failed { message: "[youtube] b: Sign in to confirm you're not a bot" })
+    assert q.next(true) == .None
+}
+
+test "getting a video ready isn't converting it" {
+    let q = Queue {}
+    q.add(link("A"), yutu.options.Options { mode: .Audio, audio: .Mp3 }, "A")
+    q.add(link("B"), yutu.options.Options {}, "B")
+    let _ = q.next(true)
+    q.apply(1, .Converting)
+    assert q.jobs[0].phase == .Running
+    assert q.next(true) == .None
+}
+
+test "converting audio lets the next download start on any connection, joining a video doesn't" {
+    let q = Queue {}
+    q.add(link("A"), yutu.options.Options { mode: .Audio, audio: .Mp3 }, "A")
+    q.add(link("B"), yutu.options.Options {}, "B")
+    let _ = q.next(true)
+    starts(mut q, 1, 1, 1)
+    runs(mut q, 1, 100)
+    assert q.next(true) == .None
+    q.apply(1, .Converting)
+    assert q.next(true) == .Some(Start { worker: 2, job: 2, backwards: false })
+    let video = one_list(9, 100)
+    video.apply(1, .Converting)
+    assert video.next(true) == .None
+}
+
+test "two workers share a list from both ends without repeating a video" {
+    let q = one_list(5, FAST * 2)
+    let _ = q.next(true)
+    starts(mut q, 2, 5, 5)
+    assert q.jobs[0].workers.len() == 2
+    runs(mut q, 2, 100)
+    assert q.jobs[0].percent() == 20
+    assert q.jobs[0].speed() == FAST * 2 + 100
+    ends(mut q, 1)
+    starts(mut q, 1, 2, 5)
+    ends(mut q, 2)
+    starts(mut q, 2, 4, 5)
+    ends(mut q, 1)
+    // Only video 3 is left, and worker 1 goes for it.
+    assert q.wants(1) && q.wants(2)
+    ends(mut q, 2)
+    assert !q.wants(2) && q.wants(1)
+    assert q.jobs[0].phase == .Running && q.jobs[0].percent() == 80
+    starts(mut q, 1, 3, 5)
+    ends(mut q, 1)
+    assert !q.wants(1)
+    assert q.jobs[0].phase == .Done && q.jobs[0].saved == 5 && q.jobs[0].percent() == 100
+}
+
+test "a worker that reaches the other's video leaves before downloading it" {
+    let q = one_list(4, FAST * 2)
+    let _ = q.next(true)
+    starts(mut q, 2, 4, 4)
+    ends(mut q, 2)
+    starts(mut q, 2, 3, 4)
+    ends(mut q, 1)
+    // Video 2 can't be read, so worker 1 goes on to the one worker 2 is on.
+    q.apply(1, .Failed { message: "[youtube] b: Private video" })
+    starts(mut q, 1, 3, 4)
+    assert !q.wants(1) && q.wants(2)
+    ends(mut q, 2)
+    q.apply(2, .Failed { message: "[youtube] b: Private video" })
+    starts(mut q, 2, 1, 4)
+    assert !q.wants(2)
+    assert q.jobs[0].phase == .Partial && q.jobs[0].saved == 3 && q.jobs[0].failures.len() == 1
+}
+
+test "when one worker breaks down the other does the whole list" {
+    let q = one_list(4, FAST * 2)
+    let _ = q.next(true)
+    q.finish(2, false)
+    assert q.jobs[0].phase == .Running
+    assert q.next(true) == .None
+    for n in 1..=4 {
+        if n > 1 { starts(mut q, 1, n, 4) }
+        ends(mut q, 1)
+    }
+    assert q.jobs[0].phase == .Done && q.jobs[0].saved == 4
+}
+
+test "a range counts from its first video, at both ends" {
+    let q = Queue {}
+    q.add(link("A"), yutu.options.Options { first: 3, last: 7 }, "A")
+    let _ = q.next(true)
+    starts(mut q, 1, 3, 5)
+    runs(mut q, 1, FAST * 2)
+    assert q.jobs[0].workers[0].place == 1
+    assert q.next(true) == .Some(Start { worker: 2, job: 1, backwards: true })
+    starts(mut q, 2, 7, 5)
+    assert q.jobs[0].workers[1].place == 5
+}
+
+test "short lists and single videos aren't split; the next job starts instead" {
+    let q = two_jobs()
+    let _ = q.next(true)
+    starts(mut q, 1, 1, 2)
+    runs(mut q, 1, FAST * 2)
+    assert q.next(true) == .Some(Start { worker: 2, job: 2, backwards: false })
+    starts(mut q, 2, 1, 9)
+    assert q.next(true) == .None
+}
+
+test "the same address never runs twice at once" {
+    let q = Queue {}
+    q.add(link("A"), yutu.options.Options {}, "A")
+    q.add(link("A"), yutu.options.Options { mode: .Audio }, "A")
+    let _ = q.next(true)
+    starts(mut q, 1, 1, 1)
+    runs(mut q, 1, FAST * 2)
+    assert q.next(true) == .None
+    q.finish(1, true)
+    assert q.next(true) == .Some(Start { worker: 2, job: 2, backwards: false })
+}
+
+test "cancelling a list lets both workers go" {
+    let q = one_list(9, FAST * 2)
+    let _ = q.next(true)
+    assert q.cancel(1)
+    assert !q.wants(1) && !q.wants(2)
+    q.finish(2, false)
+    assert q.jobs[0].phase == .Cancelled
 }
 
 test "progress covers the whole list" {
     let q = two_jobs()
-    let _ = q.start_next()
+    let _ = q.next(false)
     q.apply(1, .Started { index: 3, count: 4, title: "Terceiro" })
     q.apply(1, .Progress { done: 50, total: 100, speed: 10 })
-    assert q.jobs[0].current == "Terceiro"
+    assert q.jobs[0].workers[0].title == "Terceiro"
     assert q.jobs[0].percent() == 62
     q.apply(1, .Converting)
     assert q.jobs[0].phase == .Converting
@@ -39,21 +207,21 @@ test "progress covers the whole list" {
 
 test "one bad video doesn't fail the others" {
     let q = two_jobs()
-    let _ = q.start_next()
+    let _ = q.next(false)
     q.apply(1, .Failed { message: "[youtube] x: Private video" })
     q.apply(1, .Finished { path: r"C:\a.mp4" })
     q.finish(1, false)
     assert q.jobs[0].phase == .Partial
     assert q.jobs[0].saved == 1
     assert q.jobs[0].failures.len() == 1
-    let _ = q.start_next()
+    let _ = q.next(false)
     q.finish(2, false)
     assert q.jobs[1].phase == .Failed
 }
 
 test "a sign-in wall is remembered as the reason" {
     let q = two_jobs()
-    let _ = q.start_next()
+    let _ = q.next(false)
     q.apply(1, .Failed { message: "[youtube] x: Sign in to confirm you're not a bot" })
     q.finish(1, false)
     assert q.jobs[0].problem == .Some(.NeedsLogin)
@@ -61,7 +229,7 @@ test "a sign-in wall is remembered as the reason" {
 
 test "cancel stops a job for good, retry queues it again" {
     let q = two_jobs()
-    let _ = q.start_next()
+    let _ = q.next(false)
     assert q.cancel(1)
     q.finish(1, false)
     assert q.jobs[0].phase == .Cancelled
@@ -71,12 +239,12 @@ test "cancel stops a job for good, retry queues it again" {
     assert q.jobs[0].failures.len() == 0
     assert !q.retry(1)
     assert q.cancel(2)
-    assert q.start_next() == .Some(1)
+    assert q.next(false) == .Some(Start { worker: 2, job: 1, backwards: false })
 }
 
 test "clearing keeps what is still to do" {
     let q = two_jobs()
-    let _ = q.start_next()
+    let _ = q.next(false)
     q.finish(1, true)
     q.clear_finished()
     assert q.jobs.len() == 1
@@ -89,11 +257,11 @@ test "a job added by address takes the name once it is known, and keeps one it a
     let q = Queue {}
     q.add(link("A"), yutu.options.Options {}, link("A").url)
     q.add(link("B"), yutu.options.Options {}, "Lista B")
-    let _ = q.start_next()
+    let _ = q.next(false)
     q.apply(1, .Named { title: "Lista A" })
     assert q.jobs[0].title == "Lista A"
     q.finish(1, true)
-    let _ = q.start_next()
+    let _ = q.next(false)
     q.apply(2, .Named { title: "Outra" })
     assert q.jobs[1].title == "Lista B"
 }

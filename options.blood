@@ -13,6 +13,9 @@ pub fn AudioFormat.ext(f: AudioFormat) -> str {
     match f { .Mp3 => "mp3", .M4a => "m4a", .Opus => "opus", .Flac => "flac", .Wav => "wav" }
 }
 
+/// Whether YouTube has audio in this format, so it is saved as it comes.
+pub fn AudioFormat.is_native(f: AudioFormat) -> bool { f is .M4a | .Opus }
+
 @derive(Eq, Show, std.Json) pub struct Options {
     mode: Mode = .Video
     /// Tallest picture to accept, in lines.
@@ -33,6 +36,9 @@ pub fn AudioFormat.ext(f: AudioFormat) -> str {
     list_folder: bool = true
     folder: str = ""
 }
+
+/// Whether each video takes a long conversion after the download.
+pub fn Options.recodes(o: Options) -> bool { o.mode == .Audio && !o.audio.is_native() }
 
 priv const NAME: str = "%(title).150B"
 
@@ -63,19 +69,22 @@ pub fn probe_args(link: yutu.links.Link) -> Vec<str> {
     args
 }
 
-/// Downloads an address, reporting in the lines [[yutu.report.parse_line]] reads.
-pub fn download_args(link: yutu.links.Link, o: Options) -> Vec<str> {
+/// Downloads an address, reporting in the lines [[yutu.report.parse_line]] reads. `backwards` takes
+/// a list from its end.
+pub fn download_args(link: yutu.links.Link, o: Options, backwards: bool = false) -> Vec<str> {
     let args = base_args()
     let is_list = link.kind != .Video
     add(mut args, ["--ignore-errors", "--newline", "--progress", "--no-simulate", "--windows-filenames"])
     add(mut args, ["--progress-template", "download:@@P|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s"])
     add(mut args, ["--progress-template", "postprocess:@@C|%(progress.postprocessor)s"])
     add(mut args, ["--print", "before_dl:@@N|%(playlist_title,title)s"])
-    add(mut args, ["--print", "before_dl:@@S|%(playlist_autonumber)s|%(n_entries)s|%(title)s"])
+    add(mut args, ["--print", "before_dl:@@S|%(playlist_index)s|%(n_entries)s|%(title)s"])
     add(mut args, ["--print", "after_move:@@D|%(filepath)s"])
     if is_list {
-        if o.first > 1 || o.last > 0 {
-            let last = if o.last > 0 { "${o.last}" } else { "" }
+        let last = if o.last > 0 { "${o.last}" } else { "" }
+        if backwards {
+            add(mut args, ["-I", "$last:${o.first}:-1"])
+        } else if o.first > 1 || o.last > 0 {
             add(mut args, ["-I", "${o.first}:$last"])
         }
     } else {
@@ -90,7 +99,7 @@ pub fn download_args(link: yutu.links.Link, o: Options) -> Vec<str> {
                 add(mut args, ["--write-subs", "--sub-langs", "${o.caption_lang}.*,${o.caption_lang}", "--convert-subs", "srt"])
             }
         }
-        .Audio => add(mut args, ["-f", "ba/b", "-x", "--audio-format", o.audio.ext(), "--audio-quality", "${o.bitrate}K"])
+        .Audio => add(mut args, ["-f", if o.audio == .M4a { "ba[ext=m4a]/ba/b" } else { "ba/b" }, "-x", "--audio-format", o.audio.ext(), "--audio-quality", "${o.bitrate}K"])
     }
     if o.tag { args.push("--embed-metadata") }
     args.push(if o.skip_existing { "--no-overwrites" } else { "--force-overwrites" })

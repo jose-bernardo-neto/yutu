@@ -28,5 +28,12 @@ Outros 12 idiomas, atualizador automático, instalador.
 ## Decisões de construção
 - `ui.app.Runner` com laço próprio: a janela só desenha o estado; entre quadros, `engine` lê a saída
   do processo sem bloquear.
-- Um processo do yt-dlp por item da fila (`--ignore-errors`), um item por vez.
+- No máximo dois processos do yt-dlp (`--ignore-errors`), cada um em um vídeo. O segundo entra quando a
+  média de um download sozinho passa de 900 KB/s, ou enquanto o primeiro converte áudio. Mais que isso
+  aumenta o risco de o YouTube bloquear por excesso de pedidos.
+- Na mesma lista, o segundo processo vem do fim para o começo (`-I ::-1`). Eles param ao se encontrar, sem
+  combinar antes quem baixa o quê. Listas com menos de três vídeos restantes não são divididas.
+- O segundo não entra enquanto o YouTube pede login, e a média só conta depois de 1 MB de cada arquivo.
+- O mesmo endereço nunca roda duas vezes ao mesmo tempo, porque escreveria nos mesmos arquivos.
+- M4A e Opus já existem no YouTube e são gravados sem reconverter; MP3, FLAC e WAV são convertidos.
 - Cancelar encerra a árvore de processos (yt-dlp e ffmpeg).

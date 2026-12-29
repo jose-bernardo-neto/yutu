@@ -47,7 +47,7 @@ priv fn run() -> u8 needs { Desktop, ui.WindowHost, std.sys.Env, std.sys.Fs, std
     let probe: Option<yutu.engine.Running> = .None
     let cover: Option<yutu.engine.Running> = .None
     let picker: Option<yutu.engine.Running> = .None
-    let download: Option<yutu.engine.Running> = .None
+    let crew = yutu.crew.new()
 
     let r = ui.app.Runner.open<ui.app.Main, yutu.state.Msg>()
     let assets = yutu.engine.beside("assets")
@@ -100,10 +100,9 @@ priv fn run() -> u8 needs { Desktop, ui.WindowHost, std.sys.Env, std.sys.Fs, std
                     cover = .None
                     probe_text = ""
                     let args = if s.target is .Some(link) { yutu.options.probe_args(link) } else { [] }
-                    probe = launch(ytdlp, joined(tools, args), 0)
+                    probe = launch(ytdlp, joined(tools, args))
                     if probe is .None { s.tool_missing = true; s.lookup = .Idle }
                 }
-                .Stop => { stop(move download); download = .None }
                 .PickFolder => if picker is .None { stop(move picker); picker = pick() }
                 .Save => save(store, s.saved())
                 .Reveal { path } => yutu.engine.reveal(path)
@@ -119,7 +118,7 @@ priv fn run() -> u8 needs { Desktop, ui.WindowHost, std.sys.Env, std.sys.Fs, std
             s.probed(probe_text)
             if s.lookup is .Ready { listing } && yutu.links.parse("youtu.be/${listing.first_id}") is .Some(_) {
                 stop(move cover)
-                cover = launch(ffmpeg, cover_args(listing.first_id, cover_file), 0)
+                cover = launch(ffmpeg, cover_args(listing.first_id, cover_file))
             }
         }
 
@@ -147,22 +146,12 @@ priv fn run() -> u8 needs { Desktop, ui.WindowHost, std.sys.Env, std.sys.Fs, std
             }
         }
 
-        let job = if download is .Some(d) { d.job } else { 0 }
-        lines.clear()
-        ended = .None
-        download = poll(move download, mut lines, mut ended)
-        for line in lines { s.queue.apply(job, yutu.report.parse_line(line)); changed = true }
-        if ended is .Some(ok) { s.queue.finish(job, ok); changed = true }
-        if download is .None && s.queue.start_next() is .Some(id) {
-            changed = true
-            if s.queue.position(id) is .Some(at) {
-                stop(move download)
-                download = launch(ytdlp, joined(tools, yutu.options.download_args(s.queue.jobs[at].link, s.queue.jobs[at].options)), id)
-            }
-            if download is .None { s.tool_missing = true; s.queue.finish(id, false) }
-        }
+        let news = yutu.crew.News {}
+        crew = yutu.crew.step(move crew, mut s.queue, s.two, ytdlp, tools, mut news)
+        if news.missing { s.tool_missing = true }
+        if news.changed { changed = true }
 
-        let working = !(probe is .None && cover is .None && picker is .None && download is .None) || !s.wants.is_empty()
+        let working = !(probe is .None && cover is .None && picker is .None && crew.is_idle()) || !s.wants.is_empty()
         if working != s.working { s.working = working; changed = true }
         if changed { r.invalidate_all() }
     }
@@ -170,7 +159,7 @@ priv fn run() -> u8 needs { Desktop, ui.WindowHost, std.sys.Env, std.sys.Fs, std
     stop(move probe)
     stop(move cover)
     stop(move picker)
-    stop(move download)
+    yutu.crew.stop(move crew)
     0
 }
 
@@ -193,8 +182,8 @@ priv fn stop(move slot: Option<yutu.engine.Running>) needs { std.sys.Process } {
     match move slot { .None => {}, .Some(running) => running.stop() }
 }
 
-priv fn launch(program: str, args: Vec<str>, job: u64) -> Option<yutu.engine.Running> needs { std.sys.Process } {
-    match try yutu.engine.start(program, args, job) { .Ok(r) => .Some(move r), .Err(_) => .None }
+priv fn launch(program: str, args: Vec<str>) -> Option<yutu.engine.Running> needs { std.sys.Process } {
+    match try yutu.engine.start(program, args, 0) { .Ok(r) => .Some(move r), .Err(_) => .None }
 }
 
 priv fn pick() -> Option<yutu.engine.Running> needs { std.sys.Process } {
