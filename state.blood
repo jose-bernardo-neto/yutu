@@ -1,13 +1,13 @@
 /// What the window shows and how each action changes it. Nothing here touches the system: work for
 /// the system goes into `wants`, which `main` carries out.
-namespace downloader.state
+namespace yutu.state
 
 pub const HEIGHTS: [u64; 5] = [480, 720, 1080, 1440, 2160]
 pub const BITRATES: [u64; 4] = [128, 192, 256, 320]
-priv const VIDEO_FORMATS: [downloader.options.VideoFormat; 2] = [.Mp4, .Mkv]
-priv const AUDIO_FORMATS: [downloader.options.AudioFormat; 5] = [.Mp3, .M4a, .Opus, .Flac, .Wav]
+priv const VIDEO_FORMATS: [yutu.options.VideoFormat; 2] = [.Mp4, .Mkv]
+priv const AUDIO_FORMATS: [yutu.options.AudioFormat; 5] = [.Mp3, .M4a, .Opus, .Flac, .Wav]
 
-@derive(Copy, Eq, Show) pub enum Field { Link, Folder, First, Last, Pattern, CaptionLang, Bulk }
+@derive(Copy, Eq, Show) pub enum Field { Link, Folder, First, Last, Pattern, CaptionLang }
 @derive(Copy, Eq, Show) pub enum Switch { Captions, Tag, Skip, ListFolder }
 
 pub enum Msg {
@@ -22,8 +22,10 @@ pub enum Msg {
     ToggleDark
     Language(u64)
     PickFolder
+    /// Shows or hides the less used options.
+    More
+    ClearLink
     Add
-    AddBulk
     Cancel(u64)
     Retry(u64)
     Reveal(u64)
@@ -38,19 +40,19 @@ pub enum Msg {
     Idle
     BadLink
     Loading
-    Ready { listing: downloader.report.Listing }
-    Failed { problem: downloader.report.Problem }
+    Ready { listing: yutu.report.Listing }
+    Failed { problem: yutu.report.Problem }
 }
 
 @derive(std.Json) pub struct Saved {
-    lang: downloader.strings.Lang = .Pt
+    lang: yutu.strings.Lang = .Pt
     dark: bool = true
-    options: downloader.options.Options = downloader.options.Options {}
+    options: yutu.options.Options = yutu.options.Options {}
 }
 
 pub struct State {
     page: u64 = 0
-    lang: downloader.strings.Lang = .Pt
+    lang: yutu.strings.Lang = .Pt
     dark: bool = true
     link: ui.TextField
     folder: ui.TextField
@@ -58,12 +60,18 @@ pub struct State {
     last: ui.TextField
     pattern: ui.TextField
     caption_lang: ui.TextField
-    bulk: ui.TextField
-    choices: downloader.options.Options
-    target: Option<downloader.links.Link> = .None
+    choices: yutu.options.Options
+    /// What the link field holds: the links, and the pieces that aren't one.
+    links: Vec<yutu.links.Link> = []
+    refused: Vec<str> = []
+    /// The link, when there is exactly one. Only that one is looked up.
+    target: Option<yutu.links.Link> = .None
     lookup: Lookup = .Idle
     cover: ui.ImageId
-    queue: downloader.queue.Queue
+    mascot: ui.ImageId
+    mascot_small: ui.ImageId
+    more: bool = false
+    queue: yutu.queue.Queue
     just_added: bool = false
     tool_missing: bool = false
     /// Whether a program is running for the app, so the window wakes up to read it.
@@ -76,8 +84,8 @@ pub fn State.new(saved: Saved, default_folder: str) -> State {
     let s = State {
         lang: saved.lang, dark: saved.dark
         link: ui.TextField {}, folder: ui.TextField {}, first: ui.TextField {}, last: ui.TextField {}
-        pattern: ui.TextField {}, caption_lang: ui.TextField {}, bulk: ui.TextField {}
-        choices: o.clone(), cover: ui.ImageId.none(), queue: downloader.queue.Queue {}
+        pattern: ui.TextField {}, caption_lang: ui.TextField {}
+        choices: o.clone(), cover: ui.ImageId.none(), mascot: ui.ImageId.none(), mascot_small: ui.ImageId.none(), queue: yutu.queue.Queue {}
     }
     s.folder.set(if o.folder.is_empty() { default_folder } else { o.folder })
     s.pattern.set(o.pattern)
@@ -86,7 +94,7 @@ pub fn State.new(saved: Saved, default_folder: str) -> State {
 }
 
 /// The options as they stand, read from the fields and switches.
-pub fn State.options(s: State) -> downloader.options.Options {
+pub fn State.options(s: State) -> yutu.options.Options {
     let o = s.choices.clone()
     o.folder = s.folder.value.trim().clone()
     o.pattern = s.pattern.value.clone()
@@ -110,7 +118,7 @@ pub fn State.folder_ok(s: State) -> bool {
 }
 
 pub fn State.range_ok(s: State) -> bool {
-    if s.target is .Some(link) && link.kind == .Video { return true }
+    if !s.takes_range() { return true }
     let first = s.first.value.trim()
     let last = s.last.value.trim()
     if !first.is_empty() && !(whole(first) is .Some(_)) { return false }
@@ -120,8 +128,16 @@ pub fn State.range_ok(s: State) -> bool {
     to == 0 || from <= to
 }
 
+/// A range only makes sense for one playlist or channel.
+pub fn State.takes_range(s: State) -> bool {
+    s.target is .Some(link) && link.kind != .Video
+}
+
+/// The extra options open by themselves when one of them needs fixing.
+pub fn State.shows_more(s: State) -> bool { s.more || !s.folder_ok() || !s.range_ok() }
+
 pub fn State.can_add(s: State) -> bool {
-    s.target is .Some(_) && s.folder_ok() && s.range_ok()
+    !s.links.is_empty() && s.folder_ok() && s.range_ok()
 }
 
 pub fn State.take_wants(mut s: State) -> Vec<Want> { std.mem.take(mut s.wants) }
@@ -134,7 +150,6 @@ pub fn State.set_field(mut s: State, name: Field, text: str) {
         .Last => s.last.set(text)
         .Pattern => s.pattern.set(text)
         .CaptionLang => s.caption_lang.set(text)
-        .Bulk => s.bulk.set(text)
     }
 }
 
@@ -142,26 +157,28 @@ pub fn State.set_field(mut s: State, name: Field, text: str) {
 pub fn State.edited(mut s: State, name: Field) {
     match name {
         .Link => {
-            let found = downloader.links.parse(s.link.value)
-            if found is .Some(_) && found == s.target { return }
+            let found = yutu.links.parse_many(s.link.value)
+            s.refused = found.refused.clone()
+            if !found.links.is_empty() && found.links == s.links { return }
             s.just_added = false
             s.cover = ui.ImageId.none()
-            s.lookup = if found is .Some(_) { .Loading } else if s.link.value.trim().is_empty() { .Idle } else { .BadLink }
-            s.target = move found
+            s.target = if found.links.len() == 1 { .Some(found.links[0].clone()) } else { .None }
+            s.lookup = if s.target is .Some(_) { .Loading } else if found.links.is_empty() && !found.refused.is_empty() { .BadLink } else { .Idle }
+            s.links = found.links.clone()
             if s.lookup is .Loading { s.wants.push(.Probe) }
         }
         .Folder | .Pattern | .CaptionLang => s.wants.push(.Save)
-        .First | .Last | .Bulk => {}
+        .First | .Last => {}
     }
 }
 
 /// Takes the answer to a lookup.
 pub fn State.probed(mut s: State, output: str) {
     if !(s.lookup is .Loading) { return }
-    if downloader.report.parse_probe(output) is .Some(listing) {
+    if yutu.report.parse_probe(output) is .Some(listing) {
         s.lookup = .Ready { listing: listing.clone() }
     } else {
-        s.lookup = .Failed { problem: downloader.report.problem_of(output) }
+        s.lookup = .Failed { problem: yutu.report.problem_of(output) }
     }
 }
 
@@ -177,7 +194,6 @@ pub fn State.update(mut s: State, move msg: Msg) {
                 .Last => s.last.apply_change(change)
                 .Pattern => s.pattern.apply_change(change)
                 .CaptionLang => s.caption_lang.apply_change(change)
-                .Bulk => s.bulk.apply_change(change)
             }
             if s.text_of(field) != before { s.edited(field) }
         }
@@ -198,8 +214,9 @@ pub fn State.update(mut s: State, move msg: Msg) {
         .ToggleDark => { s.dark = !s.dark; s.wants.push(.Save) }
         .Language(i) => { s.lang = if i == 0 { .Pt } else { .En }; s.wants.push(.Save) }
         .PickFolder => s.wants.push(.PickFolder)
+        .More => s.more = !s.more
+        .ClearLink => { s.link.set(""); s.edited(.Link) }
         .Add => s.add()
-        .AddBulk => s.add_bulk()
         .Cancel(id) => {
             let running = if s.queue.position(id) is .Some(at) { s.queue.jobs[at].phase.is_active() } else { false }
             if s.queue.cancel(id) && running { s.wants.push(.Stop) }
@@ -215,26 +232,18 @@ pub fn State.update(mut s: State, move msg: Msg) {
 
 priv fn State.add(mut s: State) {
     if !s.can_add() { return }
-    let .Some(link) = s.target.clone() else { return }
-    let title = if s.lookup is .Ready { listing } { listing.title.clone() } else { link.url.clone() }
-    s.queue.add(link, s.options(), title)
-    s.link.set("")
+    let o = s.options()
+    if !s.takes_range() {
+        o.first = 1
+        o.last = 0
+    }
+    let known = if s.lookup is .Ready { listing } { listing.title.clone() } else { "" }
+    for link in s.links { s.queue.add(link, o, if known.is_empty() { link.url } else { known }) }
+    s.link.set(std.text.join(s.refused, " "))
     s.first.set("")
     s.last.set("")
     s.edited(.Link)
     s.just_added = true
-}
-
-priv fn State.add_bulk(mut s: State) {
-    if !s.folder_ok() { return }
-    let found = downloader.links.parse_many(s.bulk.value)
-    if found.links.is_empty() { return }
-    let o = s.options()
-    o.first = 1
-    o.last = 0
-    for link in found.links { s.queue.add(link, o, link.url) }
-    s.bulk.set(std.text.join(found.refused, " "))
-    s.page = 1
 }
 
 priv fn State.text_of(s: State, name: Field) -> str {
@@ -245,7 +254,6 @@ priv fn State.text_of(s: State, name: Field) -> str {
         .Last => s.last.value.clone()
         .Pattern => s.pattern.value.clone()
         .CaptionLang => s.caption_lang.value.clone()
-        .Bulk => s.bulk.value.clone()
     }
 }
 

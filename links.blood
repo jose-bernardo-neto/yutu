@@ -1,5 +1,5 @@
 /// Turns what a person pastes into one canonical YouTube address, or refuses it.
-namespace downloader.links
+namespace yutu.links
 
 @derive(Copy, Eq, Show) pub enum Kind { Video, Playlist, Channel }
 
@@ -40,7 +40,8 @@ pub fn parse(text: str) -> Option<Link> {
 /// Reads addresses separated by spaces or lines, keeping order and dropping repeats.
 pub fn parse_many(text: str) -> Bulk {
     let bulk = Bulk { links: [], refused: [] }
-    for line in text.replace(" ", "\n").replace("\t", "\n").lines() {
+    let apart = text.replace("https://", "\nhttps://").replace("http://", "\nhttp://")
+    for line in apart.replace(" ", "\n").replace("\t", "\n").lines() {
         let entry = line.trim()
         if entry.is_empty() { continue }
         if parse(entry) is .Some(link) {

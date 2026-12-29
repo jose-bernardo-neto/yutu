@@ -1,48 +1,65 @@
 /// The window loop. It draws the state and, between frames, does the work the state asked for.
-namespace downloader
+namespace yutu
 
 priv const COVER_W: u64 = 320
 priv const COVER_H: u64 = 180
+/// The sides of assets/lemur.rgba and lemur-small.rgba, in pixels. Close to the size they are drawn at,
+/// because the window doesn't smooth an image it shrinks a lot.
+priv const MASCOT: u64 = 240
+priv const MASCOT_SMALL: u64 = 64
 
 pub fn main() -> u8 {
     provide { ui.WindowHost, std.sys.Host } { run() }
 }
 
-priv fn shell(s: downloader.state.State, mut sh: ui.app.Shell<ui.app.Main, downloader.state.Msg>) {
-    let title = downloader.strings.words(s.lang).title
-    sh.window_with(ui.app.MAIN, title, ui.app.WindowSpec {
-        kind: .Standard { initial_size: ui.app.Size.new(860.0, 680.0) }
-        theme: downloader.views.theme(s)
+priv fn shell(s: yutu.state.State, mut sh: ui.app.Shell<ui.app.Main, yutu.state.Msg>) {
+    sh.window_with(ui.app.MAIN, "Yutu", ui.app.WindowSpec {
+        kind: .Standard { initial_size: ui.app.Size.new(980.0, 700.0), min: .Some(ui.app.Size.new(860.0, 560.0)) }
+        theme: if s.dark { .Dark } else { .Light }
     })
     if s.working { sh.every("tick", std.time.millis(100), .Tick) }
 }
 
-priv fn draw(_w: ui.app.Main, s: downloader.state.State, mut v: ui.View<downloader.state.Msg>) {
-    downloader.views.draw(s, mut v)
+priv fn draw(_w: ui.app.Main, s: yutu.state.State, mut v: ui.View<yutu.state.Msg>) {
+    yutu.views.draw(s, mut v)
 }
 
-priv fn on(mut s: downloader.state.State, move msg: downloader.state.Msg, mut _cmds: ui.Cmds<downloader.state.Msg>) {
+priv fn on(mut s: yutu.state.State, move msg: yutu.state.Msg, mut _cmds: ui.Cmds<yutu.state.Msg>) {
     s.update(move msg)
 }
 
 priv fn run() -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Fs, std.sys.Process } {
     let home = std.sys.Env.var("USERPROFILE") ?? ""
     let folder = if home.is_empty() { "" } else { "$home\\Downloads" }
-    let store = std.path.join(std.sys.Env.var("APPDATA") ?? home.clone(), "BloodPlaylistDownloader")
-    let cover_file = std.path.join(std.sys.Env.var("TEMP") ?? home.clone(), "blood-playlist-cover-${std.sys.Process.pid()}.rgba")
-    let ytdlp = downloader.engine.tool("yt-dlp")
-    let ffmpeg = downloader.engine.tool("ffmpeg")
-    let s = downloader.state.State.new(load(store), folder)
+    let store = std.path.join(std.sys.Env.var("APPDATA") ?? home.clone(), "Yutu")
+    let cover_file = std.path.join(std.sys.Env.var("TEMP") ?? home.clone(), "yutu-cover-${std.sys.Process.pid()}.rgba")
+    let ytdlp = yutu.engine.tool("yt-dlp")
+    let ffmpeg = yutu.engine.tool("ffmpeg")
+    let s = yutu.state.State.new(load(store), folder)
     let cover_id = ui.ImageId.none()
     let probe_text = ""
-    let probe: Option<downloader.engine.Running> = .None
-    let cover: Option<downloader.engine.Running> = .None
-    let picker: Option<downloader.engine.Running> = .None
-    let download: Option<downloader.engine.Running> = .None
+    let probe: Option<yutu.engine.Running> = .None
+    let cover: Option<yutu.engine.Running> = .None
+    let picker: Option<yutu.engine.Running> = .None
+    let download: Option<yutu.engine.Running> = .None
 
-    let r = ui.app.Runner.open<ui.app.Main, downloader.state.Msg>()
+    let r = ui.app.Runner.open<ui.app.Main, yutu.state.Msg>()
+    let assets = yutu.engine.beside("assets")
+    for (face, file) in [(yutu.design.REGULAR, "Inter-Regular"), (yutu.design.MEDIUM, "Inter-Medium"), (yutu.design.SEMIBOLD, "Inter-SemiBold"), (yutu.design.ICONS, "lucide")] {
+        r.font(face, "$assets/fonts/$file.ttf")
+    }
+    let mascot = std.sys.Fs.read("$assets/lemur.rgba") ?? []
+    let small = std.sys.Fs.read("$assets/lemur-small.rgba") ?? []
     while r.next(mut s, shell, draw, on) {
         let changed = false
+        if mascot.len() == MASCOT * MASCOT * 4 && small.len() == MASCOT_SMALL * MASCOT_SMALL * 4 {
+            let _ = r.with_window(ui.app.MAIN) { mut w =>
+                s.mascot = w.upload_image(mascot, MASCOT, MASCOT)
+                s.mascot_small = w.upload_image(small, MASCOT_SMALL, MASCOT_SMALL)
+            }
+            mascot.clear()
+            changed = true
+        }
         for want in s.take_wants() {
             changed = true
             match want {
@@ -51,14 +68,14 @@ priv fn run() -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Fs, std.sys.Proc
                     stop(move cover)
                     cover = .None
                     probe_text = ""
-                    let args = if s.target is .Some(link) { downloader.options.probe_args(link) } else { [] }
+                    let args = if s.target is .Some(link) { yutu.options.probe_args(link) } else { [] }
                     probe = launch(ytdlp, args, 0)
                     if probe is .None { s.tool_missing = true; s.lookup = .Idle }
                 }
                 .Stop => { stop(move download); download = .None }
                 .PickFolder => if picker is .None { stop(move picker); picker = pick() }
                 .Save => save(store, s.saved())
-                .Reveal { path } => downloader.engine.reveal(path)
+                .Reveal { path } => yutu.engine.reveal(path)
             }
         }
 
@@ -69,7 +86,7 @@ priv fn run() -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Fs, std.sys.Proc
         if ended is .Some(_) {
             changed = true
             s.probed(probe_text)
-            if s.lookup is .Ready { listing } && downloader.links.parse("youtu.be/${listing.first_id}") is .Some(_) {
+            if s.lookup is .Ready { listing } && yutu.links.parse("youtu.be/${listing.first_id}") is .Some(_) {
                 stop(move cover)
                 cover = launch(ffmpeg, cover_args(listing.first_id, cover_file), 0)
             }
@@ -103,13 +120,13 @@ priv fn run() -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Fs, std.sys.Proc
         lines.clear()
         ended = .None
         download = poll(move download, mut lines, mut ended)
-        for line in lines { s.queue.apply(job, downloader.report.parse_line(line)); changed = true }
+        for line in lines { s.queue.apply(job, yutu.report.parse_line(line)); changed = true }
         if ended is .Some(ok) { s.queue.finish(job, ok); changed = true }
         if download is .None && s.queue.start_next() is .Some(id) {
             changed = true
             if s.queue.position(id) is .Some(at) {
                 stop(move download)
-                download = launch(ytdlp, downloader.options.download_args(s.queue.jobs[at].link, s.queue.jobs[at].options), id)
+                download = launch(ytdlp, yutu.options.download_args(s.queue.jobs[at].link, s.queue.jobs[at].options), id)
             }
             if download is .None { s.tool_missing = true; s.queue.finish(id, false) }
         }
@@ -127,7 +144,7 @@ priv fn run() -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Fs, std.sys.Proc
 }
 
 /// Reads a program's new lines. When it ends, `ended` says whether it succeeded and the slot empties.
-priv fn poll(move slot: Option<downloader.engine.Running>, mut lines: Vec<str>, mut ended: Option<bool>) -> Option<downloader.engine.Running> needs { std.sys.Process } {
+priv fn poll(move slot: Option<yutu.engine.Running>, mut lines: Vec<str>, mut ended: Option<bool>) -> Option<yutu.engine.Running> needs { std.sys.Process } {
     match move slot {
         .None => .None
         .Some(running) => {
@@ -141,16 +158,16 @@ priv fn poll(move slot: Option<downloader.engine.Running>, mut lines: Vec<str>, 
     }
 }
 
-priv fn stop(move slot: Option<downloader.engine.Running>) needs { std.sys.Process } {
+priv fn stop(move slot: Option<yutu.engine.Running>) needs { std.sys.Process } {
     match move slot { .None => {}, .Some(running) => running.stop() }
 }
 
-priv fn launch(program: str, args: Vec<str>, job: u64) -> Option<downloader.engine.Running> needs { std.sys.Process } {
-    match try downloader.engine.start(program, args, job) { .Ok(r) => .Some(move r), .Err(_) => .None }
+priv fn launch(program: str, args: Vec<str>, job: u64) -> Option<yutu.engine.Running> needs { std.sys.Process } {
+    match try yutu.engine.start(program, args, job) { .Ok(r) => .Some(move r), .Err(_) => .None }
 }
 
-priv fn pick() -> Option<downloader.engine.Running> needs { std.sys.Process } {
-    match try downloader.engine.pick_folder() { .Ok(r) => .Some(move r), .Err(_) => .None }
+priv fn pick() -> Option<yutu.engine.Running> needs { std.sys.Process } {
+    match try yutu.engine.pick_folder() { .Ok(r) => .Some(move r), .Err(_) => .None }
 }
 
 /// Fetches a video's cover as raw pixels, ready for the window.
@@ -159,14 +176,14 @@ priv fn cover_args(id: str, file: str) -> Vec<str> {
 }
 
 /// The saved settings, or the defaults when there are none or they can't be read.
-priv fn load(store: str) -> downloader.state.Saved needs { std.sys.Fs } {
-    try { std.json.decode<downloader.state.Saved>(std.sys.Fs.read_text(std.path.join(store, "settings.json"))?)? } catch {
-        std.sys.IoError { .. } | Malformed { .. } | std.json.Bad { .. } => downloader.state.Saved {}
+priv fn load(store: str) -> yutu.state.Saved needs { std.sys.Fs } {
+    try { std.json.decode<yutu.state.Saved>(std.sys.Fs.read_text(std.path.join(store, "settings.json"))?)? } catch {
+        std.sys.IoError { .. } | Malformed { .. } | std.json.Bad { .. } => yutu.state.Saved {}
     }
 }
 
 /// Saving is best effort: a full or locked disk must not stop the app.
-priv fn save(store: str, saved: downloader.state.Saved) needs { std.sys.Fs } {
+priv fn save(store: str, saved: yutu.state.Saved) needs { std.sys.Fs } {
     try {
         std.sys.Fs.make_dir_all(store)?
         std.sys.write_text(std.path.join(store, "settings.json"), std.json.encode(saved))?

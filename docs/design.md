@@ -7,7 +7,7 @@ App desktop para Windows, escrito em Blood, que baixa playlists, canais e vídeo
 parecido com o YoutubePlaylistDownloader.
 
 ## Primeira versão
-- Telas: Baixar, Fila, Em massa, Configurações.
+- Telas: Baixar, Fila, Em massa, Configurações. (Primeira versão. As telas de hoje estão em [design-system.md](design-system.md).)
 - Vídeo (qualidade, mp4/mkv) ou só áudio (mp3, m4a, opus, flac, wav), intervalo da playlist,
   legendas, tags, padrão do nome do arquivo, pular os já baixados.
 - Fila com progresso, velocidade, cancelar e tentar de novo. Um vídeo com erro não para os outros.

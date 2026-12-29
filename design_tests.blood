@@ -1,0 +1,33 @@
+namespace yutu.design
+
+test "long names are cut at whole letters" {
+    assert short("Canção", 10) == "Canção"
+    assert short("Canção", 6) == "Canção"
+    assert short("Canção longa", 6) == "Canção…"
+    assert short("🎵🎵🎵", 2) == "🎵🎵…"
+    assert short("", 3) == ""
+}
+
+test "links are shown without the part every link has" {
+    assert plain("https://www.youtube.com/watch?v=x") == "youtube.com/watch?v=x"
+    assert plain("Meu vídeo: https") == "Meu vídeo: https"
+}
+
+test "text is readable on every surface, in both themes" {
+    for dark in [true, false] {
+        let c = look(dark)
+        for back in [c.back, c.side, c.card, c.control] {
+            assert contrast(c.text, back) >= 4.5
+            assert contrast(c.muted, back) >= 4.5
+        }
+        for ink in [c.warn, c.good, c.bad] { assert contrast(ink, c.card) >= 4.5 }
+        assert contrast(c.on_accent, c.accent) >= 4.5
+        // A badge writes `ink` over the card tinted with the same ink.
+        for ink in [c.warn, c.good, c.bad, c.muted] { assert contrast(ink, over(ink.with_alpha(TINT), c.card)) >= 4.5 }
+    }
+}
+
+priv fn over(top: ui.Color, back: ui.Color) -> ui.Color {
+    let a = top.a
+    ui.Color { r: top.r * a + back.r * (1.0 - a), g: top.g * a + back.g * (1.0 - a), b: top.b * a + back.b * (1.0 - a), a: 1.0 }
+}

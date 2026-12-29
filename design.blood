@@ -1,0 +1,313 @@
+/// Yutu's design system: colors, type, icons and the controls every screen is built from.
+/// The choices behind it are in docs/design-system.md.
+namespace yutu.design
+
+// Fonts that `main` loads from assets/fonts.
+pub const REGULAR: u8 = 16
+pub const MEDIUM: u8 = 17
+pub const SEMIBOLD: u8 = 18
+pub const ICONS: u8 = 19
+
+// Lucide icons, as characters of the icon font.
+pub const I_DOWNLOAD: str = "\u{e0b2}"
+pub const I_QUEUE: str = "\u{e2e2}"
+pub const I_SETTINGS: str = "\u{e154}"
+pub const I_LINK: str = "\u{e102}"
+pub const I_FOLDER: str = "\u{e0d7}"
+pub const I_FOLDER_OPEN: str = "\u{e247}"
+pub const I_MUSIC: str = "\u{e122}"
+pub const I_FILM: str = "\u{e0d0}"
+pub const I_DOWN: str = "\u{e06d}"
+pub const I_UP: str = "\u{e070}"
+pub const I_CLOSE: str = "\u{e1b2}"
+pub const I_RETRY: str = "\u{e148}"
+pub const I_DONE: str = "\u{e226}"
+pub const I_WARN: str = "\u{e193}"
+pub const I_FAILED: str = "\u{e077}"
+pub const I_CLOCK: str = "\u{e087}"
+pub const I_STOPPED: str = "\u{e051}"
+pub const I_TRASH: str = "\u{e18e}"
+
+pub const TITLE: f32 = 22.0
+pub const HEADING: f32 = 15.0
+pub const BODY: f32 = 13.5
+pub const SMALL: f32 = 12.0
+
+/// How strongly a badge's color tints what is behind it. Colors mix in linear light, so a little goes far.
+pub const TINT: f32 = 0.06
+
+@derive(Copy) pub struct Look {
+    dark: bool
+    back: ui.Color
+    side: ui.Color
+    card: ui.Color
+    control: ui.Color
+    hover: ui.Color
+    line: ui.Color
+    text: ui.Color
+    muted: ui.Color
+    accent: ui.Color
+    accent_hover: ui.Color
+    on_accent: ui.Color
+    /// Behind the chosen menu item or option.
+    chosen: ui.Color
+    /// The two ends of the current download's card.
+    glow_top: ui.Color
+    glow_bottom: ui.Color
+    warn: ui.Color
+    good: ui.Color
+    bad: ui.Color
+}
+
+pub fn look(dark: bool) -> Look {
+    if dark {
+        Look {
+            dark
+            back: hex(0x0A0B0E), side: hex(0x0F1115), card: hex(0x15181D), control: hex(0x1D2127), hover: hex(0x272C34)
+            line: hex(0x262A31), text: hex(0xF2F3F5), muted: hex(0x969CA6)
+            accent: hex(0xEF4444), accent_hover: hex(0xF56565), on_accent: hex(0x1C0505), chosen: hex(0x3A1518)
+            glow_top: hex(0x1E0808), glow_bottom: hex(0x6E0A0A)
+            warn: hex(0xF5D327), good: hex(0x3ECF8E), bad: hex(0xFF7A73)
+        }
+    } else {
+        Look {
+            dark
+            back: hex(0xF7F7F8), side: hex(0xFFFFFF), card: hex(0xFFFFFF), control: hex(0xF0F0F2), hover: hex(0xE4E4E8)
+            line: hex(0xE3E3E7), text: hex(0x17181B), muted: hex(0x63676F)
+            accent: hex(0xDC2626), accent_hover: hex(0xC01F1F), on_accent: hex(0xFFFFFF), chosen: hex(0xFCE4E4)
+            glow_top: hex(0xFFF5F5), glow_bottom: hex(0xFBD0D0)
+            warn: hex(0x8A6100), good: hex(0x0F6B4C), bad: hex(0xC2201B)
+        }
+    }
+}
+
+priv fn hex(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
+
+/// How far apart two colors are for reading, from 1 to 21 (WCAG).
+pub fn contrast(a: ui.Color, b: ui.Color) -> f32 {
+    let x = luminance(a)
+    let y = luminance(b)
+    (std.num.max(x, y) + 0.05) / (std.num.min(x, y) + 0.05)
+}
+
+/// Cuts a name that wouldn't fit on its line.
+pub fn short(text: str, most: u64) -> str {
+    let seen: u64 = 0
+    for i in 0..text.len() {
+        if !text.is_char_boundary(i) { continue }
+        if seen == most { return "${text[0..i].trim()}…" }
+        seen += 1
+    }
+    text.clone()
+}
+
+/// A link stands in for a name that isn't known yet: shows it without its "https://www.".
+pub fn plain(name: str) -> str {
+    if name.starts_with("https://www.") { name.replace("https://www.", "") } else { name.clone() }
+}
+
+pub fn text<Msg>(mut v: ui.View<Msg>, key: str, words: str, size: f32, face: u8, ink: ui.Color) {
+    v.text(key, words, v.style(ui.Style { font: ui.Font.sized(size, face), color: .Some(ink) }))
+}
+
+/// Text that takes the width that is left and stays on one line: what doesn't fit is hidden.
+pub fn line<Msg>(mut v: ui.View<Msg>, key: str, words: str, size: f32, face: u8, ink: ui.Color) {
+    let st = v.style(ui.Style { clip_children: true })
+    v.col(key, ui.Box { h: .Fixed { pt: size * 1.4 }, style: st }) { mut v => text(mut v, "words", words, size, face, ink) }
+}
+
+/// An ornament: the control or text beside it says what it means.
+pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, shape: str, size: f32, ink: ui.Color) {
+    let st = v.style(ui.Style { font: ui.Font.aligned(size, ICONS, .Center), color: .Some(ink) })
+    v.text_box(key, shape, .Fixed { pt: size + 2.0 }, .Hug, st)
+    v.decorative()
+}
+
+@derive(Copy, Eq) pub enum Kind { Primary, Secondary, Quiet }
+
+/// A button with an icon and a label. An empty `shape` leaves the icon out.
+pub fn button<Msg>(c: Look, mut v: ui.View<Msg>, key: str, label: str, shape: str, kind: Kind, on: bool, move msg: Msg) {
+    let (fill, hover, ink) = match kind {
+        .Primary => (c.accent, c.accent_hover, c.on_accent)
+        .Secondary => (c.control, c.hover, c.text)
+        .Quiet => (ui.Color.clear(), c.control, c.muted)
+    }
+    let tall: f32 = if kind == .Primary { 44.0 } else { 36.0 }
+    v.stack(key, ui.Box { w: .Hug, h: .Fixed { pt: tall } }) { mut v =>
+        press(mut v, label, fill, hover, 10.0, on, move msg)
+        let faded = v.style(ui.Style { opacity: if on { 1.0 } else { 0.45 } })
+        v.row("face", ui.Box { w: .Hug, h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets.xy(if kind == .Primary { 20.0 } else { 12.0 }, 0.0), style: faded }) { mut v =>
+            v.decorative()
+            if !shape.is_empty() { icon(mut v, "icon", shape, 16.0, ink) }
+            text(mut v, "label", label, BODY, if kind == .Primary { SEMIBOLD } else { MEDIUM }, ink)
+        }
+    }
+}
+
+/// A square button that shows only its icon; `label` is for screen readers.
+pub fn icon_button<Msg>(c: Look, mut v: ui.View<Msg>, key: str, label: str, shape: str, move msg: Msg) {
+    v.stack(key, ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 } }) { mut v =>
+        press(mut v, label, ui.Color.clear(), c.hover, 8.0, true, move msg)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            icon(mut v, "icon", shape, 16.0, c.muted)
+        }
+    }
+}
+
+pub fn menu_item<Msg>(c: Look, mut v: ui.View<Msg>, key: str, label: str, shape: str, count: u64, chosen: bool, move msg: Msg) {
+    v.stack(key, ui.Box { h: .Fixed { pt: 40.0 } }) { mut v =>
+        let fill = if chosen { c.chosen } else { ui.Color.clear() }
+        press(mut v, label, fill, if chosen { c.chosen } else { c.control }, 10.0, true, move msg)
+        if chosen { v.describe(ui.SELECTED, "") }
+        v.row("face", ui.Box { h: .Fill, gap: 12.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+            v.decorative()
+            icon(mut v, "icon", shape, 18.0, if chosen { c.accent } else { c.muted })
+            text(mut v, "label", label, 14.0, MEDIUM, if chosen { c.text } else { c.muted })
+            if count > 0 {
+                v.space()
+                text(mut v, "count", "$count", SMALL, SEMIBOLD, if chosen { c.text } else { c.muted })
+            }
+        }
+    }
+}
+
+/// One choice out of a few. `shapes` holds an icon for each option, or nothing.
+pub fn picker<Msg>(c: Look, mut v: ui.View<Msg>, key: str, options: [str], shapes: [str], at: u64, pick: |u64| -> Msg) {
+    let rail = v.style(ui.Style { bg: .Some(c.control), radius: 10.0, pad: ui.Insets.all(3.0) })
+    v.row(key, ui.Box { w: .Hug, gap: 2.0, style: rail }) { mut v =>
+        for i in 0..options.len() {
+            let chosen = i == at
+            v.stack("o$i", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 } }) { mut v =>
+                press(mut v, options[i], if chosen { c.chosen } else { ui.Color.clear() }, if chosen { c.chosen } else { c.hover }, 8.0, true, pick(i))
+                v.describe_radio(chosen)
+                v.row("face", ui.Box { w: .Hug, h: .Fill, gap: 7.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+                    v.decorative()
+                    if i < shapes.len() { icon(mut v, "icon", shapes[i], 15.0, if chosen { c.accent } else { c.muted }) }
+                    text(mut v, "label", options[i], 13.0, MEDIUM, if chosen { c.text } else { c.muted })
+                }
+            }
+        }
+    }
+}
+
+/// A setting that is on or off, with its switch at the right.
+pub fn toggle<Msg>(c: Look, mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
+    v.stack(key, ui.Box { h: .Fixed { pt: 44.0 } }) { mut v =>
+        press(mut v, label, ui.Color.clear(), ui.Color.clear(), 8.0, true, move msg)
+        v.describe_switch(on)
+        v.row("face", ui.Box { h: .Fill, align: .Center }) { mut v =>
+            v.decorative()
+            text(mut v, "label", label, BODY, REGULAR, c.text)
+            v.space()
+            let track = v.style(ui.Style { corners: .Capsule, bg: .Some(if on { c.accent } else { c.hover }), pad: ui.Insets.all(3.0) })
+            v.row("track", ui.Box { w: .Fixed { pt: 40.0 }, h: .Fixed { pt: 22.0 }, justify: if on { .End } else { .Start }, style: track }) { mut v =>
+                let knob = v.style(ui.Style { corners: .Circle, bg: .Some(if on { hex(0xFFFFFF) } else { c.muted }) })
+                v.col("knob", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, style: knob }) { mut _v => }
+            }
+        }
+    }
+}
+
+/// A one-line text box. An empty one shows `hint`, dimmer than typed text.
+pub fn field<Msg>(c: Look, mut v: ui.View<Msg>, key: str, hint: str, shape: str, tall: f32, f: ui.TextField, send: |move ui.FieldChange| -> Msg) {
+    v.stack(key, ui.Box { h: .Fixed { pt: tall } }) { mut v =>
+        let left: f32 = if shape.is_empty() { 12.0 } else { 42.0 }
+        let st = v.style(ui.Style {
+            font: ui.Font.sized(14.0, REGULAR), color: .Some(if f.value.is_empty() { c.muted } else { c.text })
+            bg: .Some(c.control), border: .Some(c.line), border_w: 1.0, radius: 10.0
+            pad: ui.Insets { left, top: 6.0, right: 44.0, bottom: 6.0 }, focus_for: v.scope_id().child("input")
+        })
+        v.text_field("input", hint, f, .{ h: .Fixed { pt: tall }, style: st }) { move change => send(move change) }
+        if !shape.is_empty() {
+            v.row("face", ui.Box { w: .Hug, h: .Fill, align: .Center, pad: ui.Insets.xy(14.0, 0.0) }) { mut v =>
+                v.decorative()
+                icon(mut v, "icon", shape, 18.0, c.muted)
+            }
+        }
+    }
+}
+
+pub fn card<Msg>(c: Look, mut v: ui.View<Msg>, key: str, gap: f32, body: |mut ui.View<Msg>| -> ()) {
+    let st = v.style(ui.Style { bg: .Some(c.card), border: .Some(c.line), border_w: 1.0, radius: 14.0, pad: ui.Insets.all(16.0) })
+    v.col(key, ui.Box { gap, style: st }) { mut v => body(mut v) }
+}
+
+/// The strongest spot in the window: only the current download uses it.
+pub fn glow_card<Msg>(c: Look, mut v: ui.View<Msg>, key: str, gap: f32, body: |mut ui.View<Msg>| -> ()) {
+    let st = v.style(ui.Style {
+        gradient: .Some(ui.Gradient { r#from: c.glow_top, to: c.glow_bottom, vertical: true, rim_alpha: 0.0 })
+        radius: 14.0, pad: ui.Insets.all(14.0)
+    })
+    v.col(key, ui.Box { gap, style: st }) { mut v => body(mut v) }
+}
+
+/// `percent` goes from 0 to 100, `width` is the whole bar's.
+pub fn bar<Msg>(c: Look, mut v: ui.View<Msg>, key: str, percent: u64, width: f32) {
+    let done = std.num.min(percent, 100)
+    let rail = v.style(ui.Style { corners: .Capsule, bg: .Some(c.hover), clip_children: true })
+    v.row(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 6.0 }, style: rail }) { mut v =>
+        let st = v.style(ui.Style { corners: .Capsule, bg: .Some(c.accent), opacity: if done > 0 { 1.0 } else { 0.0 } })
+        v.col("done", ui.Box { w: .Fixed { pt: std.num.max(width * done.to_f32() / 100.0, 6.0) }, h: .Fill, style: st }) { mut _v => }
+    }
+    v.describe_range(done.to_f32(), 0.0, 100.0)
+}
+
+/// A short status with its icon, tinted with `ink`.
+pub fn badge<Msg>(mut v: ui.View<Msg>, key: str, label: str, shape: str, ink: ui.Color) {
+    let st = v.style(ui.Style { corners: .Capsule, bg: .Some(ink.with_alpha(TINT)), pad: ui.Insets { left: 8.0, top: 4.0, right: 10.0, bottom: 4.0 } })
+    v.row(key, ui.Box { w: .Hug, gap: 5.0, align: .Center, style: st }) { mut v =>
+        icon(mut v, "icon", shape, 13.0, ink)
+        text(mut v, "label", label, SMALL, MEDIUM, ink)
+    }
+}
+
+/// A line of explanation with an icon in the same color.
+pub fn notice<Msg>(mut v: ui.View<Msg>, key: str, words: str, shape: str, ink: ui.Color) {
+    v.row(key, ui.Box { gap: 8.0, align: .Start }) { mut v =>
+        icon(mut v, "icon", shape, 15.0, ink)
+        text(mut v, "words", words, 13.0, REGULAR, ink)
+    }
+}
+
+/// A screen's name, with room for one action at the right.
+pub fn title<Msg>(c: Look, mut v: ui.View<Msg>, words: str, action: |mut ui.View<Msg>| -> ()) {
+    v.row("title", ui.Box { h: .Fixed { pt: 36.0 }, align: .Center }) { mut v =>
+        text(mut v, "heading", words, TITLE, SEMIBOLD, c.text)
+        v.describe_heading()
+        v.space()
+        action(mut v)
+    }
+}
+
+/// The mascot with a title and a hint, for a screen with nothing on it yet.
+pub fn empty<Msg>(c: Look, mut v: ui.View<Msg>, key: str, mascot: ui.ImageId, title: str, hint: str) {
+    v.col(key, ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 0.0, top: 36.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        if !mascot.is_none() {
+            v.image("mascot", ui.Size { w: 168.0, h: 168.0 }, mascot)
+            v.decorative()
+        }
+        text(mut v, "title", title, 17.0, SEMIBOLD, c.text)
+        text(mut v, "hint", hint, BODY, REGULAR, c.muted)
+    }
+}
+
+/// The part of a control that takes the click, the focus and the spoken name. What it looks like is
+/// drawn over it. Without `on` nothing can be pressed.
+priv fn press<Msg>(mut v: ui.View<Msg>, label: str, fill: ui.Color, hover: ui.Color, radius: f32, on: bool, move msg: Msg) {
+    if on {
+        let st = v.style(ui.Style {
+            font: ui.Font.sized(0.0, REGULAR), bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover)
+            radius, pad: ui.Insets.zero(), focus_for: v.scope_id().child("action")
+        })
+        v.button_box("action", label, .Fill, .Fill, st, move msg)
+    } else {
+        let _ = move msg
+        let st = v.style(ui.Style { bg: .Some(fill), radius, opacity: 0.45 })
+        v.col("action", ui.Box { w: .Fill, h: .Fill, style: st }) { mut _v => }
+        v.describe(ui.DISABLED, label)
+    }
+}
+
+// `ui.Color` already holds linear light, so there is nothing to undo here.
+priv fn luminance(k: ui.Color) -> f32 { 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b }

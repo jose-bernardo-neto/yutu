@@ -1,13 +1,13 @@
-namespace downloader.queue
+namespace yutu.queue
 
-priv fn link(id: str) -> downloader.links.Link {
-    downloader.links.Link { kind: .Playlist, url: "https://www.youtube.com/playlist?list=$id" }
+priv fn link(id: str) -> yutu.links.Link {
+    yutu.links.Link { kind: .Playlist, url: "https://www.youtube.com/playlist?list=$id" }
 }
 
 priv fn two_jobs() -> Queue {
     let q = Queue {}
-    q.add(link("A"), downloader.options.Options {}, "Lista A")
-    q.add(link("B"), downloader.options.Options {}, "Lista B")
+    q.add(link("A"), yutu.options.Options {}, "Lista A")
+    q.add(link("B"), yutu.options.Options {}, "Lista B")
     q
 }
 
@@ -81,14 +81,14 @@ test "clearing keeps what is still to do" {
     q.clear_finished()
     assert q.jobs.len() == 1
     assert q.jobs[0].id == 2
-    q.add(link("C"), downloader.options.Options {}, "Lista C")
+    q.add(link("C"), yutu.options.Options {}, "Lista C")
     assert q.jobs[1].id == 3
 }
 
 test "a job added by address takes the name once it is known, and keeps one it already had" {
     let q = Queue {}
-    q.add(link("A"), downloader.options.Options {}, link("A").url)
-    q.add(link("B"), downloader.options.Options {}, "Lista B")
+    q.add(link("A"), yutu.options.Options {}, link("A").url)
+    q.add(link("B"), yutu.options.Options {}, "Lista B")
     let _ = q.start_next()
     q.apply(1, .Named { title: "Lista A" })
     assert q.jobs[0].title == "Lista A"

@@ -1,5 +1,5 @@
 /// Reads what yt-dlp prints.
-namespace downloader.report
+namespace yutu.report
 
 @derive(Eq, Show) pub enum Line {
     Nothing
@@ -52,7 +52,7 @@ pub fn parse_line(text: str) -> Line {
     .Nothing
 }
 
-/// Reads the answer to [[downloader.options.probe_args]]; `.None` when it has no title.
+/// Reads the answer to [[yutu.options.probe_args]]; `.None` when it has no title.
 pub fn parse_probe(text: str) -> Option<Listing> {
     let found = Listing { title: "", channel: "", count: 0, first_id: "" }
     for line in text.lines() {

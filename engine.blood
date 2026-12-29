@@ -1,5 +1,5 @@
 /// Runs yt-dlp and ffmpeg as child processes and reads them without blocking.
-namespace downloader.engine
+namespace yutu.engine
 
 /// One running program and the output it hasn't finished a line of yet.
 pub linear struct Running {
@@ -60,14 +60,16 @@ pub fn Running.stop(move r: Running) needs { std.sys.Process } {
 
 /// `name` from the `tools` folder beside this program or the current one, or else from `PATH`.
 pub fn tool(name: str) -> str needs { std.sys.Fs, std.sys.Process } {
+    let path = std.path.join(beside("tools"), "$name.exe")
+    if std.sys.Fs.exists(path) ?? false { path } else { name.clone() }
+}
+
+/// A folder that ships with the program: beside it, or in the current folder while developing.
+pub fn beside(name: str) -> str needs { std.sys.Fs, std.sys.Process } {
     // `std.path` only splits on `/`.
     let own = (std.sys.Process.self_path() catch { _ => "" }).replace("\\", "/")
-    let beside = std.path.parent(own) catch { NotFound { .. } => "." }
-    for folder in [beside, "."] {
-        let path = std.path.join(std.path.join(folder, "tools"), "$name.exe")
-        if (std.sys.Fs.exists(path) ?? false) { return path }
-    }
-    name.clone()
+    let path = std.path.join(std.path.parent(own) catch { NotFound { .. } => "." }, name)
+    if std.sys.Fs.exists(path) ?? false { path } else { name.clone() }
 }
 
 priv const PICK_FOLDER: str = "[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;$$o=New-Object Windows.Forms.Form -Property @{TopMost=$$true};$$d=New-Object Windows.Forms.FolderBrowserDialog;if($$d.ShowDialog($$o) -eq 'OK'){'@@folder '+$$d.SelectedPath}"

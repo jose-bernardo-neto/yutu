@@ -1,28 +1,28 @@
 /// Downloads one address without a window: `ADDRESS FOLDER video|audio [cancel]`. For checking the
 /// engine against a local server.
-namespace downloader.e2e
+namespace yutu.e2e
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } {
     let args = std.os.args()
     if args.len() < 3 { std.sys.Stdio.eprintln("usage: ADDRESS FOLDER video|audio [cancel]"); return 2 }
-    let link = downloader.links.Link { kind: .Playlist, url: args[0].clone() }
-    let o = downloader.options.Options {
+    let link = yutu.links.Link { kind: .Playlist, url: args[0].clone() }
+    let o = yutu.options.Options {
         folder: args[1].clone()
         mode: if args[2] == "audio" { .Audio } else { .Video }
         pattern: r"$index - $title"
         list_folder: false
     }
-    let q = downloader.queue.Queue {}
+    let q = yutu.queue.Queue {}
     q.add(link, o, "e2e")
     let _ = q.start_next()
-    let r = downloader.engine.start(downloader.engine.tool("yt-dlp"), downloader.options.download_args(link, o), 1) catch {
+    let r = yutu.engine.start(yutu.engine.tool("yt-dlp"), yutu.options.download_args(link, o), 1) catch {
         e => { std.sys.Stdio.eprintln("start: $e"); return 3 }
     }
     let seen: u64 = 0
     loop {
         let step = r.read()
         for line in r.take_lines() {
-            let parsed = downloader.report.parse_line(line)
+            let parsed = yutu.report.parse_line(line)
             if parsed is .Progress { .. } { seen += 1 } else { std.sys.Stdio.eprintln("$line") }
             q.apply(1, parsed)
         }
